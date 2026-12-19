@@ -1,0 +1,297 @@
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap');
+
+@import "tailwindcss";
+
+/* ========================================
+   INVORA DESIGN SYSTEM
+======================================== */
+
+:root {
+  --bg: #F7F6F2;
+  --surface: #FFFFFF;
+  --text: #171916;
+  --muted: #77786F;
+  --gold: #B49A72;
+  --sage: #E7ECE5;
+  --border: #E9E7E0;
+  --sidebar: #20231F;
+
+  font-family: "DM Sans", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ========================================
+   GLOBAL RESET
+======================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+::selection {
+  background: var(--sage);
+  color: var(--text);
+}
+
+/* ========================================
+   SCROLLBAR
+======================================== */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D8D6CF;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold);
+}
+
+/* ========================================
+   TYPOGRAPHY
+======================================== */
+
+.font-display {
+  font-family: "Playfair Display", serif;
+}
+
+/* ========================================
+   CRAFT.JS A4 INVOICE PAGE
+======================================== */
+
+.invoice-a4-page {
+  width: 794px !important;
+  min-width: 794px !important;
+  min-height: 1123px !important;
+  height: auto !important;
+  max-width: none !important;
+
+  position: relative;
+  flex-shrink: 0;
+
+  overflow: visible !important;
+  background: #FFFFFF;
+  box-sizing: border-box;
+}
+
+.invoice-a4-page,
+.invoice-a4-page * {
+  box-sizing: border-box;
+}
+
+/* ========================================
+   RESPONSIVE INVOICE DESIGNER PREVIEW
+======================================== */
+
+.invoice-canvas-viewport {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow: visible;
+  position: relative;
+}
+
+.invoice-canvas-scaled {
+  width: 794px;
+  min-width: 794px;
+  min-height: 1123px;
+  height: auto;
+  flex-shrink: 0;
+  transform-origin: top left;
+}
+
+.invoice-canvas-scaled .invoice-a4-page {
+  width: 794px !important;
+  min-width: 794px !important;
+  min-height: 1123px !important;
+  height: auto !important;
+}
+
+/* ========================================
+   INVOICE PREVIEW PAGE
+======================================== */
+
+.invoice-paper {
+  width: 794px;
+  min-width: 794px;
+  min-height: 1123px;
+  height: auto;
+  max-width: none;
+
+  box-sizing: border-box;
+  background: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.invoice-inner {
+  padding: 52px 54px;
+}
+
+/* ========================================
+   PRINT / SAVE AS PDF
+======================================== */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html,
+  body {
+    width: 210mm !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    background: #FFFFFF !important;
+
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .invoice-print-area,
+  .invoice-print-area * {
+    visibility: visible !important;
+  }
+
+  .invoice-print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+
+    width: 210mm !important;
+    max-width: none !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    overflow: visible !important;
+    background: #FFFFFF !important;
+  }
+
+  .invoice-paper {
+    width: 210mm !important;
+    min-width: 210mm !important;
+    min-height: 297mm !important;
+    max-width: none !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    background: #FFFFFF !important;
+    border: none !important;
+    box-shadow: none !important;
+
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  .invoice-inner {
+    padding: 14mm !important;
+  }
+
+  .invoice-canvas-viewport {
+    width: 210mm !important;
+    max-width: none !important;
+    height: auto !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    overflow: visible !important;
+  }
+
+  .invoice-canvas-scaled {
+    width: 210mm !important;
+    min-width: 210mm !important;
+    min-height: 297mm !important;
+
+    height: auto !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    transform: none !important;
+    transform-origin: top left !important;
+  }
+
+  .invoice-a4-page {
+    width: 210mm !important;
+    min-width: 210mm !important;
+    min-height: 297mm !important;
+    height: auto !important;
+    max-width: none !important;
+
+    margin: 0 !important;
+    padding: 14mm !important;
+
+    box-shadow: none !important;
+    border: none !important;
+
+    transform: none !important;
+    overflow: visible !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  button,
+  a {
+    display: none !important;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+
+  tr {
+    page-break-inside: avoid;
+  }
+
+  img {
+    max-width: 100%;
+    print-color-adjust: exact !important;
+  }
+}

@@ -1,0 +1,435 @@
+import { useMemo, useState } from "react";
+import DashboardLayout from "../layouts/DashboardLayout";
+import { useData } from "../context/DataContext";
+import toast from "react-hot-toast";
+import {
+  Wallet,
+  IndianRupee,
+  Clock,
+  CheckCircle2,
+  Plus,
+  Search,
+  X,
+  ArrowUpRight,
+} from "lucide-react";
+
+const currency = (value) =>
+  Number(value || 0).toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  });
+
+const getBalance = (invoice) =>
+  Math.max(0, Number(invoice.total || 0) - Number(invoice.amountPaid || 0));
+
+const getStatus = (invoice) => {
+  if (invoice.status === "Cancelled") return "Cancelled";
+  if (invoice.status === "Draft") return "Draft";
+  const balance = getBalance(invoice);
+  const paid = Number(invoice.amountPaid || 0);
+  if (balance <= 0) return "Paid";
+  if (paid > 0) return "Partially Paid";
+  if (invoice.dueDate) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dueDate = new Date(`${invoice.dueDate}T00:00:00`);
+    if (dueDate < today) return "Overdue";
+  }
+  return "Pending";
+};
+
+const statusStyles = {
+  Paid: "bg-[#EDF4EE] text-[#4F7A5A]",
+  "Partially Paid": "bg-[#F6F1E7] text-[#8A6D45]",
+  Pending: "bg-[#F6F1E7] text-[#8A6D45]",
+  Overdue: "bg-[#FAF0EE] text-[#B06256]",
+  Draft: "bg-[#F1F0EC] text-[#77786F]",
+  Cancelled: "bg-[#F1F0EC] text-[#77786F]",
+};
+
+function Payments() {
+  const { invoices, setInvoices } = useData();
+
+  const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [method, setMethod] = useState("UPI");
+  const [transactionId, setTransactionId] = useState("");
+  const [note, setNote] = useState("");
+
+  const outstandingInvoices = invoices.filter(
+    (invoice) =>
+      !["Cancelled", "Draft"].includes(invoice.status) &&
+      getBalance(invoice) > 0,
+  );
+
+  const selectedInvoice = invoices.find(
+    (invoice) => invoice.id === selectedInvoiceId,
+  );
+
+  const selectedBalance = selectedInvoice ? getBalance(selectedInvoice) : 0;
+
+  const paymentHistory = useMemo(() => {
+    return invoices.flatMap((invoice) =>
+      (invoice.payments || []).map((payment) => ({
+        ...payment,
+        invoiceId: invoice.id,
+        clientName:
+          invoice.client?.name || invoice.clientName || "Unknown Client",
+      })),
+    );
+  }, [invoices]);
+
+  const totalReceived = invoices.reduce(
+    (sum, invoice) => sum + Number(invoice.amountPaid || 0),
+    0,
+  );
+
+  const totalOutstanding = invoices.reduce(
+    (sum, invoice) =>
+      sum +
+      (["Cancelled", "Draft"].includes(invoice.status)
+        ? 0
+        : getBalance(invoice)),
+    0,
+  );
+
+  const overdueAmount = invoices.reduce(
+    (sum, invoice) =>
+      sum + (getStatus(invoice) === "Overdue" ? getBalance(invoice) : 0),
+    0,
+  );
+
+  const filteredPayments = paymentHistory.filter((payment) => {
+    const query = search.toLowerCase();
+    return (
+      payment.invoiceId?.toLowerCase().includes(query) ||
+      payment.clientName?.toLowerCase().includes(query) ||
+      payment.transactionId?.toLowerCase().includes(query) ||
+      payment.method?.toLowerCase().includes(query)
+    );
+  });
+
+  const resetForm = () => {
+    setSelectedInvoiceId("");
+    setAmount("");
+    setDate(new Date().toISOString().split("T")[0]);
+    setMethod("UPI");
+    setTransactionId("");
+    setNote("");
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+
+    if (!selectedInvoice) {
+      toast.error("Please select an invoice.");
+      return;
+    }
+
+    const paymentAmount = Number(amount);
+
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      toast.error("Enter a valid payment amount.");
+      return;
+    }
+
+    if (paymentAmount > selectedBalance) {
+      toast.error("Payment cannot exceed the outstanding balance.");
+      return;
+    }
+
+    const payment = {
+      id: `PAY-${Date.now()}`,
+      amount: paymentAmount,
+      date,
+      method,
+      transactionId: transactionId.trim(),
+      note: note.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    setInvoices((previousInvoices) =>
+      previousInvoices.map((invoice) => {
+        if (invoice.id !== selectedInvoiceId) return invoice;
+
+        const currentPaid = Number(invoice.amountPaid || 0);
+        const nextPaid = currentPaid + paymentAmount;
+        const nextBalance = Math.max(0, Number(invoice.total || 0) - nextPaid);
+
+        let nextStatus = "Pending";
+        if (nextBalance <= 0) {
+          nextStatus = "Paid";
+        } else if (nextPaid > 0) {
+          nextStatus = "Partially Paid";
+        }
+
+        return {
+          ...invoice,
+          amountPaid: nextPaid,
+          balance: nextBalance,
+          status: nextStatus,
+          payments: [...(invoice.payments || []), payment],
+        };
+      }),
+    );
+
+    toast.success("Payment recorded successfully!");
+    resetForm();
+    setShowForm(false);
+  };
+
+  const inputClass =
+    "w-full rounded-xl border border-[#E4E1D8] bg-[#FCFCFA] px-4 py-3 text-[13px] text-[#171916] outline-none transition focus:border-[#B49A72] focus:bg-white placeholder:text-[#A8A7A0]";
+  const labelClass = "mb-2 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7A72]";
+
+  return (
+    <DashboardLayout>
+      <div className="space-y-6">
+        <div className="flex flex-col gap-5 border-b border-[#E9E7E0] pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#B49A72]">Financial management</p>
+            <h2 className="mt-3 font-display text-4xl tracking-[-0.03em] text-[#171916]">Payments</h2>
+            <p className="mt-3 text-sm leading-7 text-[#77786F]">Track received payments and outstanding balances with ease.</p>
+          </div>
+
+          <button
+            onClick={() => setShowForm(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#20231F] px-5 py-3 text-sm font-medium text-[#F7F6F2] transition hover:bg-[#171916]"
+          >
+            <Plus size={16} />
+            Record payment
+          </button>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { title: "Total received", value: currency(totalReceived), icon: Wallet, color: "text-[#6A7A70]", bg: "bg-[#EEF2EE]" },
+            { title: "Outstanding", value: currency(totalOutstanding), icon: Clock, color: "text-[#8A6D45]", bg: "bg-[#F6F1E7]" },
+            { title: "Overdue amount", value: currency(overdueAmount), icon: ArrowUpRight, color: "text-[#A06A5D]", bg: "bg-[#F8F1EF]" },
+            { title: "Recorded payments", value: paymentHistory.length, icon: CheckCircle2, color: "text-[#7A6A52]", bg: "bg-[#F5F1E9]", isCount: true },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.title} className="rounded-[24px] border border-[#E9E7E0] bg-white p-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[12px] font-medium text-[#77786F]">{item.title}</p>
+                    <p className="mt-5 font-display text-3xl tracking-[-0.02em] text-[#171916]">
+                      {item.isCount ? item.value : item.value}
+                    </p>
+                  </div>
+                  <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${item.bg} ${item.color}`}>
+                    <Icon size={20} strokeWidth={1.7} />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
+          <div className="flex flex-col gap-4 border-b border-[#ECEAE3] px-6 py-5 sm:px-7 md:flex-row md:items-center md:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#B49A72]">Ledger</p>
+              <h3 className="mt-2 font-display text-2xl tracking-[-0.02em] text-[#171916]">Payment history</h3>
+              <p className="mt-1 text-sm text-[#77786F]">All payments recorded against your invoices.</p>
+            </div>
+            <div className="relative w-full md:max-w-xs">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9A9A91]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search payments..."
+                className="h-11 w-full rounded-full border border-[#E4E1D8] bg-[#FCFCFA] pl-10 pr-4 text-[13px] text-[#171916] outline-none transition focus:border-[#B49A72]"
+              />
+            </div>
+          </div>
+
+          {filteredPayments.length === 0 ? (
+            <div className="px-6 py-16 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F7F6F2] text-[#B49A72]">
+                <IndianRupee size={24} />
+              </div>
+              <p className="mt-5 font-display text-2xl text-[#171916]">No payments found</p>
+              <p className="mt-2 text-sm text-[#77786F]">Record a payment to see it in your history.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left">
+                <thead>
+                  <tr className="border-b border-[#ECEAE3] bg-[#FBFAF7] text-[10px] uppercase tracking-[0.18em] text-[#8A8A82]">
+                    <th className="px-6 py-4 font-medium sm:px-7">Invoice</th>
+                    <th className="px-6 py-4 font-medium">Client</th>
+                    <th className="px-6 py-4 font-medium">Date</th>
+                    <th className="px-6 py-4 font-medium">Method</th>
+                    <th className="px-6 py-4 font-medium">Transaction ID</th>
+                    <th className="px-6 py-4 text-right font-medium sm:px-7">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0EEEA]">
+                  {filteredPayments
+                    .slice()
+                    .sort((a, b) => new Date(b.date) - new Date(a.date))
+                    .map((payment) => (
+                      <tr key={payment.id} className="transition hover:bg-[#FAFAF8]">
+                        <td className="px-6 py-5 text-sm font-semibold text-[#171916] sm:px-7">{payment.invoiceId}</td>
+                        <td className="px-6 py-5 text-[13px] text-[#55564F]">{payment.clientName}</td>
+                        <td className="px-6 py-5 text-[13px] text-[#77786F]">
+                          {payment.date ? new Date(`${payment.date}T00:00:00`).toLocaleDateString("en-IN") : "—"}
+                        </td>
+                        <td className="px-6 py-5 text-[13px] text-[#55564F]">{payment.method}</td>
+                        <td className="px-6 py-5 text-[13px] text-[#8A8A82]">{payment.transactionId || "—"}</td>
+                        <td className="px-6 py-5 text-right text-sm font-semibold text-[#4F7A5A] sm:px-7">
+                          {currency(payment.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
+          <div className="border-b border-[#ECEAE3] px-6 py-5 sm:px-7">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#B49A72]">Attention</p>
+            <h3 className="mt-2 font-display text-2xl tracking-[-0.02em] text-[#171916]">Outstanding invoices</h3>
+            <p className="mt-1 text-sm text-[#77786F]">Invoices that still have an unpaid balance.</p>
+          </div>
+
+          {outstandingInvoices.length === 0 ? (
+            <p className="px-6 py-14 text-center text-sm text-[#77786F]">No outstanding invoices. Everything is settled.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] text-left">
+                <thead>
+                  <tr className="border-b border-[#ECEAE3] bg-[#FBFAF7] text-[10px] uppercase tracking-[0.18em] text-[#8A8A82]">
+                    <th className="px-6 py-4 font-medium sm:px-7">Invoice</th>
+                    <th className="px-6 py-4 font-medium">Client</th>
+                    <th className="px-6 py-4 font-medium">Due date</th>
+                    <th className="px-6 py-4 font-medium">Status</th>
+                    <th className="px-6 py-4 text-right font-medium sm:px-7">Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0EEEA]">
+                  {outstandingInvoices.map((invoice) => {
+                    const status = getStatus(invoice);
+                    return (
+                      <tr key={invoice.id} className="transition hover:bg-[#FAFAF8]">
+                        <td className="px-6 py-5 text-sm font-semibold text-[#171916] sm:px-7">{invoice.id}</td>
+                        <td className="px-6 py-5 text-[13px] text-[#55564F]">{invoice.client?.name || invoice.clientName || "—"}</td>
+                        <td className="px-6 py-5 text-[13px] text-[#77786F]">
+                          {invoice.dueDate ? new Date(`${invoice.dueDate}T00:00:00`).toLocaleDateString("en-IN") : "—"}
+                        </td>
+                        <td className="px-6 py-5">
+                          <span className={`inline-flex rounded-full px-3 py-1.5 text-[10px] font-semibold ${statusStyles[status]}`}>{status}</span>
+                        </td>
+                        <td className="px-6 py-5 text-right text-sm font-semibold text-[#171916] sm:px-7">{currency(getBalance(invoice))}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#171916]/35 p-4 backdrop-blur-sm">
+          <div className="my-auto w-full max-w-xl rounded-[28px] border border-[#E9E7E0] bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-[#ECEAE3] px-6 py-6">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#B49A72]">New entry</p>
+                <h2 className="mt-2 font-display text-3xl tracking-[-0.02em] text-[#171916]">Record payment</h2>
+                <p className="mt-2 text-sm text-[#77786F]">Add a payment to an existing invoice.</p>
+              </div>
+              <button
+                onClick={() => { setShowForm(false); resetForm(); }}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E4E1D8] text-[#77786F] hover:border-[#B49A72] hover:text-[#171916]"
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-5 p-6">
+              <div>
+                <label className={labelClass}>Select invoice *</label>
+                <select
+                  required
+                  value={selectedInvoiceId}
+                  onChange={(e) => { setSelectedInvoiceId(e.target.value); setAmount(""); }}
+                  className={inputClass}
+                >
+                  <option value="">Choose an invoice</option>
+                  {outstandingInvoices.map((invoice) => (
+                    <option key={invoice.id} value={invoice.id}>
+                      {invoice.id} — {invoice.client?.name || invoice.clientName || "Client"} — {currency(getBalance(invoice))}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedInvoice && (
+                <div className="rounded-2xl border border-[#ECEAE3] bg-[#FBFAF7] p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8A8A82]">Outstanding balance</p>
+                  <p className="mt-2 font-display text-2xl text-[#171916]">{currency(selectedBalance)}</p>
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Payment amount *</label>
+                  <input required type="number" min="0.01" max={selectedBalance || undefined} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Enter amount" className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Payment date *</label>
+                  <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Payment method *</label>
+                  <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
+                    <option>UPI</option>
+                    <option>Cash</option>
+                    <option>Bank Transfer</option>
+                    <option>Card</option>
+                    <option>Cheque</option>
+                    <option>Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Transaction ID</label>
+                  <input value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Optional" className={inputClass} />
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>Note</label>
+                <textarea rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a payment note..." className={`${inputClass} resize-none`} />
+              </div>
+
+              <div className="flex flex-col-reverse gap-3 border-t border-[#F0EEEA] pt-5 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="rounded-full border border-[#E4E1D8] px-5 py-3 text-sm font-medium text-[#66675F] hover:bg-[#FAFAF8]">
+                  Cancel
+                </button>
+                <button type="submit" disabled={!outstandingInvoices.length} className="rounded-full bg-[#20231F] px-6 py-3 text-sm font-medium text-[#F7F6F2] hover:bg-[#171916] disabled:cursor-not-allowed disabled:opacity-50">
+                  Save payment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </DashboardLayout>
+  );
+}
+
+export default Payments;
