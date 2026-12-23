@@ -2,11 +2,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
+
 import {
   Plus,
   Search,
   FileText,
   Eye,
+  Pencil,
   Trash2,
   ArrowUpRight,
   Receipt,
@@ -18,15 +20,47 @@ import {
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { useData } from "../context/DataContext";
+import { Button } from "../components/ui/button";
 
-const formatCurrency = (amount = 0) =>
+type InvoiceStatus =
+  | "Paid"
+  | "Partially Paid"
+  | "Pending"
+  | "Overdue"
+  | "Draft"
+  | "Cancelled";
+
+type InvoiceRecord = {
+  id: string;
+  status?: string;
+  clientName?: string;
+  clientEmail?: string;
+  client?: {
+    name?: string;
+    companyName?: string;
+    fullName?: string;
+    email?: string;
+  };
+  grandTotal?: number | string;
+  total?: number | string;
+  amount?: number | string;
+  amountPaid?: number | string;
+  paidAmount?: number | string;
+  balance?: number | string;
+  dueDate?: string;
+  invoiceDate?: string;
+  date?: string;
+  createdAt?: string;
+};
+
+const formatCurrency = (amount: number | string = 0): string =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(amount) || 0);
 
-const formatDate = (date) => {
+const formatDate = (date: string | Date | undefined): string => {
   if (!date) return "—";
 
   const parsedDate = new Date(date);
@@ -40,42 +74,66 @@ const formatDate = (date) => {
   });
 };
 
-const getClientName = (invoice) =>
+const getClientName = (invoice: InvoiceRecord): string =>
   invoice.clientName ||
   invoice.client?.name ||
   invoice.client?.companyName ||
   invoice.client?.fullName ||
   "Unknown Client";
 
-const getClientEmail = (invoice) =>
-  invoice.clientEmail ||
-  invoice.client?.email ||
-  "No email";
+const getClientEmail = (invoice: InvoiceRecord): string =>
+  invoice.clientEmail || invoice.client?.email || "No email";
 
-const getInvoiceTotal = (invoice) =>
+const getInvoiceTotal = (invoice: InvoiceRecord): number =>
   Number(invoice.grandTotal ?? invoice.total ?? invoice.amount ?? 0);
 
-const getPaidAmount = (invoice) =>
+const getPaidAmount = (invoice: InvoiceRecord): number =>
   Number(invoice.amountPaid ?? invoice.paidAmount ?? 0);
 
-const getBalance = (invoice) =>
+const getBalance = (invoice: InvoiceRecord): number =>
   Math.max(
     0,
-    Number(invoice.balance ?? getInvoiceTotal(invoice) - getPaidAmount(invoice))
+    Number(
+      invoice.balance ?? getInvoiceTotal(invoice) - getPaidAmount(invoice),
+    ),
   );
 
-const getStatus = (invoice) => {
+const getStatus = (invoice: InvoiceRecord): InvoiceStatus => {
   const total = getInvoiceTotal(invoice);
   const paid = getPaidAmount(invoice);
   const balance = getBalance(invoice);
 
+  if (invoice.status === "Cancelled") return "Cancelled";
+  if (invoice.status === "Draft") return "Draft";
+
   if (total > 0 && balance <= 0) return "Paid";
   if (paid > 0 && balance > 0) return "Partially Paid";
 
-  return invoice.status || "Pending";
+  if (invoice.dueDate) {
+    const dueDate = new Date(invoice.dueDate);
+    dueDate.setHours(0, 0, 0, 0);
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (dueDate < today && balance > 0) return "Overdue";
+  }
+
+  const validStatuses: InvoiceStatus[] = [
+    "Paid",
+    "Partially Paid",
+    "Pending",
+    "Overdue",
+    "Draft",
+    "Cancelled",
+  ];
+
+  return validStatuses.includes(invoice.status as InvoiceStatus)
+    ? (invoice.status as InvoiceStatus)
+    : "Pending";
 };
 
-const statusStyles = {
+const statusStyles: Record<InvoiceStatus, string> = {
   Paid: "bg-emerald-50 text-emerald-700 border-emerald-100",
   "Partially Paid": "bg-amber-50 text-amber-700 border-amber-100",
   Pending: "bg-orange-50 text-orange-700 border-orange-100",
@@ -84,21 +142,19 @@ const statusStyles = {
   Cancelled: "bg-red-50 text-red-600 border-red-100",
 };
 
-const StatusBadge = ({ status }) => {
+const StatusBadge = ({ status }: { status: InvoiceStatus }) => {
   const Icon =
     status === "Paid"
       ? CheckCircle2
       : status === "Overdue" || status === "Cancelled"
-      ? XCircle
-      : status === "Partially Paid"
-      ? AlertCircle
-      : Clock3;
+        ? XCircle
+        : status === "Partially Paid"
+          ? AlertCircle
+          : Clock3;
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold tracking-wide ${
-        statusStyles[status] || statusStyles.Pending
-      }`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold tracking-wide ${statusStyles[status]}`}
     >
       <Icon size={12} />
       {status}
@@ -109,54 +165,73 @@ const StatusBadge = ({ status }) => {
 export default function Invoices() {
   const { invoices = [], deleteInvoice } = useData();
 
+  const typedInvoices = invoices as unknown as InvoiceRecord[];
+
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<InvoiceStatus | "All">(
+    "All",
+  );
+
+  const activeInvoices = useMemo(
+    () =>
+      typedInvoices.filter(
+        (invoice) => !["Draft", "Cancelled"].includes(getStatus(invoice)),
+      ),
+    [typedInvoices],
+  );
 
   const filteredInvoices = useMemo(() => {
-    return invoices.filter((invoice) => {
+    const searchValue = search.toLowerCase().trim();
+
+    return typedInvoices.filter((invoice) => {
       const clientName = getClientName(invoice);
       const clientEmail = getClientEmail(invoice);
       const status = getStatus(invoice);
 
-      const searchValue = search.toLowerCase().trim();
-
       const matchesSearch =
         !searchValue ||
-        String(invoice.id || "").toLowerCase().includes(searchValue) ||
+        invoice.id.toLowerCase().includes(searchValue) ||
         clientName.toLowerCase().includes(searchValue) ||
         clientEmail.toLowerCase().includes(searchValue);
 
-      const matchesStatus =
-        statusFilter === "All" || status === statusFilter;
+      const matchesStatus = statusFilter === "All" || status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [invoices, search, statusFilter]);
+  }, [typedInvoices, search, statusFilter]);
 
-  const totalAmount = invoices.reduce(
+  const totalAmount = activeInvoices.reduce(
     (sum, invoice) => sum + getInvoiceTotal(invoice),
-    0
+    0,
   );
 
-  const totalPaid = invoices.reduce(
+  const totalPaid = activeInvoices.reduce(
     (sum, invoice) => sum + getPaidAmount(invoice),
-    0
+    0,
   );
 
-  const totalOutstanding = invoices.reduce(
+  const totalOutstanding = activeInvoices.reduce(
     (sum, invoice) => sum + getBalance(invoice),
-    0
+    0,
   );
 
-  const handleDelete = (invoice) => {
+  const handleDelete = (invoice: InvoiceRecord): void => {
     const confirmed = window.confirm(
-      `Are you sure you want to delete invoice ${invoice.id}?`
+      `Are you sure you want to delete invoice ${invoice.id}? This action cannot be undone.`,
     );
 
     if (!confirmed) return;
 
-    deleteInvoice(invoice.id);
-    toast.success("Invoice deleted successfully");
+    try {
+      deleteInvoice(invoice.id);
+      toast.success("Invoice deleted successfully.");
+    } catch (error: unknown) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to delete invoice.",
+      );
+    }
   };
 
   const summaryCards = [
@@ -164,7 +239,7 @@ export default function Invoices() {
       label: "Total Invoiced",
       value: formatCurrency(totalAmount),
       icon: Receipt,
-      description: `${invoices.length} invoices created`,
+      description: `${activeInvoices.length} active invoices`,
     },
     {
       label: "Total Received",
@@ -183,7 +258,6 @@ export default function Invoices() {
   return (
     <DashboardLayout>
       <div className="min-h-screen space-y-8 pb-10">
-
         {/* Header */}
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
@@ -201,12 +275,26 @@ export default function Invoices() {
           </div>
 
           <Link
-            to="/invoices/designer"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#171916] px-5 py-3 text-xs font-semibold tracking-wide text-white shadow-sm transition hover:bg-[#30342D]"
+            to="/invoices/create"
+            className="group inline-flex items-center gap-3 self-start rounded-xl bg-[#171916] py-2.5 pl-3 pr-5 text-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#292D26] hover:shadow-lg sm:self-auto"
           >
-            <Plus size={16} />
-            Create Invoice
-            <ArrowUpRight size={14} />
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#B49A72] text-[#171916] transition-transform duration-300 group-hover:rotate-90">
+              <Plus size={19} strokeWidth={1.8} />
+            </span>
+
+            <span className="text-left">
+              <span className="block text-xs font-semibold tracking-wide">
+                Create Invoice
+              </span>
+              <span className="mt-0.5 block text-[9px] tracking-wider text-white/50">
+                NEW DOCUMENT
+              </span>
+            </span>
+
+            <ArrowUpRight
+              size={16}
+              className="ml-2 text-[#B49A72] transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1"
+            />
           </Link>
         </div>
 
@@ -244,7 +332,6 @@ export default function Invoices() {
 
         {/* Invoice List */}
         <div className="overflow-hidden rounded-2xl border border-[#EAE8E0] bg-white">
-
           {/* Toolbar */}
           <div className="flex flex-col justify-between gap-4 border-b border-[#EEECE6] p-5 lg:flex-row lg:items-center">
             <div>
@@ -267,7 +354,7 @@ export default function Invoices() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search invoices..."
                   className="w-full rounded-xl border border-[#EAE8E0] bg-[#FCFBF9] py-2.5 pl-9 pr-4 text-xs outline-none transition focus:border-[#B49A72] sm:w-60"
                 />
@@ -275,7 +362,9 @@ export default function Invoices() {
 
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(event) =>
+                  setStatusFilter(event.target.value as InvoiceStatus | "All")
+                }
                 className="rounded-xl border border-[#EAE8E0] bg-[#FCFBF9] px-4 py-2.5 text-xs text-[#55574F] outline-none focus:border-[#B49A72]"
               >
                 <option value="All">All Status</option>
@@ -292,7 +381,7 @@ export default function Invoices() {
           {/* Table */}
           {filteredInvoices.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left">
+              <table className="w-full min-w-[950px] text-left">
                 <thead>
                   <tr className="bg-[#FAF9F6]">
                     {[
@@ -393,14 +482,24 @@ export default function Invoices() {
                               <Eye size={15} />
                             </Link>
 
-                            <button
+                            <Link
+                              to={`/invoices/create?edit=${encodeURIComponent(invoice.id)}`}
+                              title="Edit invoice"
+                              className="rounded-lg border border-[#EAE8E0] p-2 text-[#77796F] transition hover:border-[#B49A72] hover:bg-[#F8F6F1] hover:text-[#9B7850]"
+                            >
+                              <Pencil size={15} />
+                            </Link>
+
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="icon"
                               onClick={() => handleDelete(invoice)}
                               title="Delete invoice"
-                              className="rounded-lg border border-[#EAE8E0] p-2 text-[#A1A197] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                              className="border-[#EAE8E0] text-[#A1A197] hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                             >
                               <Trash2 size={15} />
-                            </button>
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -429,8 +528,8 @@ export default function Invoices() {
 
               {!search && statusFilter === "All" && (
                 <Link
-                  to="/invoices/designer"
-                  className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#171916] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#30342D]"
+                  to="/invoices/create"
+                  className="mt-6 inline-flex h-auto items-center gap-2 rounded-xl bg-[#171916] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#30342D]"
                 >
                   <Plus size={15} />
                   Create Your First Invoice
@@ -440,7 +539,7 @@ export default function Invoices() {
           )}
         </div>
 
-        {/* Footer note */}
+        {/* Footer */}
         <p className="text-center text-[10px] tracking-wide text-[#A5A69E]">
           INVORA · Your invoices, organised beautifully.
         </p>

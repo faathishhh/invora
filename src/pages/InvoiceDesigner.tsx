@@ -1,0 +1,2443 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  type ReactNode,
+  type Dispatch,
+  type SetStateAction,
+  type CSSProperties,
+  type ChangeEvent,
+  type MouseEvent,
+} from "react";
+
+import { useNavigate, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
+import { Editor, Frame, Element, useEditor, useNode } from "@craftjs/core";
+
+import {
+  ArrowLeft,
+  Save,
+  Undo2,
+  Redo2,
+  Plus,
+  Trash2,
+  Type,
+  Building2,
+  UserRound,
+  Table2,
+  CreditCard,
+  Minus,
+  FileText,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  GripVertical,
+  Upload,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+import DashboardLayout from "../layouts/DashboardLayout";
+import { useData } from "../context/DataContext";
+
+/* ========================================
+   CONSTANTS
+======================================== */
+
+const DARK = "#171916";
+const GOLD = "#B49A72";
+const TEMPLATE_KEY = "invora_invoice_design_v3";
+
+const A4_WIDTH = 794;
+const A4_HEIGHT = 1123;
+
+/* ========================================
+   TYPES
+======================================== */
+
+type InvoiceItem = {
+  id: string | number;
+  description: string;
+  quantity: number | string;
+  rate: number | string;
+  taxRate: number | string;
+};
+
+type InvoicePayment = {
+  id?: string | number;
+  date?: string;
+  method?: string;
+  amount?: number | string;
+  transactionId?: string;
+  reference?: string;
+  transactionReference?: string;
+};
+
+type InvoiceTotals = {
+  subtotal: number;
+  discountAmount: number;
+  taxableAmount?: number;
+  taxAmount: number;
+  grandTotal: number;
+};
+
+type InvoiceDraftState = {
+  company: Record<string, any>;
+  selectedClientId: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  dueDate: string;
+  paymentTerms: string;
+  discountType: "percentage" | "fixed";
+  discount: number | string;
+  notes: string;
+  terms: string;
+  items: InvoiceItem[];
+};
+
+type InvoiceDraft = InvoiceDraftState & {
+  selectedClient: Record<string, any> | null;
+  payments: InvoicePayment[];
+  amountPaid: number;
+  balance: number;
+  totals: InvoiceTotals;
+  readOnly?: boolean;
+};
+
+type DraftContextType = {
+  draft: InvoiceDraft;
+  setDraft: Dispatch<SetStateAction<InvoiceDraftState>>;
+  clients: Record<string, any>[];
+  updateItem: (
+    id: string | number,
+    key: keyof InvoiceItem,
+    value: string,
+  ) => void;
+  addItem: () => void;
+  removeItem: (id: string | number) => void;
+  readOnly?: boolean;
+};
+
+interface InvoicePageProps {
+  children?: ReactNode;
+}
+
+interface ResponsiveInvoicePreviewProps {
+  children?: ReactNode;
+  readOnly?: boolean;
+}
+
+interface EditableFieldProps {
+  value: string | number | null | undefined;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+  type?: string;
+  multiline?: boolean;
+  style?: CSSProperties;
+}
+
+interface InvoiceBlockProps {
+  kind?: string;
+  text?: string;
+  fontSize?: number;
+  color?: string;
+  align?: "left" | "center" | "right";
+  bold?: boolean;
+  padding?: number;
+}
+
+interface ReadOnlyInvoiceBlockProps extends InvoiceBlockProps {
+  kind: string;
+}
+
+interface EditorToolbarProps {
+  onSave: () => void;
+  saving: boolean;
+  isEditing: boolean;
+}
+
+interface InvoiceDesignerContentProps {
+  clients: Record<string, any>[];
+  company: Record<string, any>;
+  addInvoice: (invoice: Record<string, any>) => any;
+  updateInvoice: (id: string, invoice: Record<string, any>) => void;
+  invoiceToEdit: Record<string, any> | null;
+  navigate: (path: string) => void;
+}
+
+interface InvoicePreviewLayoutProps {
+  invoice: Record<string, any>;
+}
+
+interface ToolboxElement {
+  kind: string;
+  label: string;
+  icon: LucideIcon;
+  text?: string;
+}
+
+/* ========================================
+   DRAFT CONTEXT
+======================================== */
+
+const DraftContext = createContext<DraftContextType | null>(null);
+
+const useInvoiceDraft = (): DraftContextType => {
+  const context = useContext(DraftContext);
+
+  if (!context) {
+    throw new Error("Invoice draft must be used inside its provider.");
+  }
+
+  return context;
+};
+
+/* ========================================
+   HELPERS
+======================================== */
+
+const formatCurrency = (value: unknown): string =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const getClientName = (
+  client: Record<string, any> | null | undefined,
+): string =>
+  client?.name ||
+  client?.companyName ||
+  client?.company ||
+  client?.businessName ||
+  client?.contactName ||
+  "Unnamed client";
+
+const getClientId = (
+  client: Record<string, any> | null | undefined,
+): string | number => client?.id ?? client?._id ?? "";
+
+const getLocalDate = (): string => {
+  const date = new Date();
+
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+};
+
+const defaultItems: InvoiceItem[] = [
+  {
+    id: 1,
+    description: "Website design and development",
+    quantity: 1,
+    rate: 12000,
+    taxRate: 18,
+  },
+  {
+    id: 2,
+    description: "Additional design services",
+    quantity: 2,
+    rate: 2000,
+    taxRate: 18,
+  },
+];
+
+const inputClass =
+  "w-full min-w-0 border-b border-dashed border-[#B49A72]/50 bg-transparent py-1 text-inherit outline-none placeholder:text-gray-400 focus:border-[#B49A72]";
+
+const smallInputClass =
+  "w-full min-w-0 rounded border border-transparent bg-transparent px-1 py-1 text-right outline-none hover:border-[#B49A72]/40 focus:border-[#B49A72] focus:bg-[#B49A72]/5";
+
+/* ========================================
+   RECORDED PAYMENTS SECTION
+======================================== */
+
+function RecordedPaymentsSection() {
+  const { draft } = useInvoiceDraft();
+
+  const payments = Array.isArray(draft.payments) ? draft.payments : [];
+
+  const totals = draft.totals;
+
+  const grandTotal = Number(totals.grandTotal || 0);
+
+  const paymentsTotal = payments.reduce(
+    (sum: number, payment: InvoicePayment) =>
+      sum + Number(payment.amount || 0),
+    0,
+  );
+
+  const amountPaid = Number(draft.amountPaid ?? paymentsTotal);
+
+  const balance = Math.max(
+    0,
+    Number(draft.balance ?? grandTotal - amountPaid),
+  );
+
+  return (
+    <div className="mt-8 border-t border-[#E8E5DE] pt-6">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <p className="text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+            Payment history
+          </p>
+
+          <h3 className="mt-1 font-serif text-xl text-[#171916]">
+            Recorded Payments
+          </h3>
+        </div>
+
+        <span className="rounded-full bg-[#B49A72]/10 px-3 py-1 text-[10px] text-[#8E744F]">
+          {payments.length} {payments.length === 1 ? "Payment" : "Payments"}
+        </span>
+      </div>
+
+      {payments.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-y border-[#171916] text-[9px] uppercase tracking-[0.12em] text-[#85877D]">
+                <th className="py-3 pr-2 font-medium">Date</th>
+                <th className="px-2 py-3 font-medium">Method</th>
+                <th className="px-2 py-3 font-medium">Reference</th>
+                <th className="py-3 pl-2 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {payments.map((payment, index) => (
+                <tr
+                  key={payment.id || index}
+                  className="border-b border-[#EEECE6]"
+                >
+                  <td className="py-3 pr-2 text-[#66685F]">
+                    {payment.date || "—"}
+                  </td>
+
+                  <td className="px-2 py-3 text-[#66685F]">
+                    {payment.method || "—"}
+                  </td>
+
+                  <td className="max-w-[150px] truncate px-2 py-3 text-[#66685F]">
+                    {payment.transactionId ||
+                      payment.reference ||
+                      payment.transactionReference ||
+                      "—"}
+                  </td>
+
+                  <td className="py-3 pl-2 text-right font-medium text-[#171916]">
+                    {formatCurrency(payment.amount)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-dashed border-[#B49A72]/40 bg-[#F7F6F2] px-4 py-6 text-center">
+          <p className="text-xs text-[#85877D]">
+            No payments have been recorded for this invoice yet.
+          </p>
+        </div>
+      )}
+
+      <div className="ml-auto mt-5 max-w-[290px] space-y-3 border-t border-[#E8E5DE] pt-4 text-xs">
+        <div className="flex justify-between">
+          <span className="text-[#85877D]">Invoice total</span>
+          <span>{formatCurrency(grandTotal)}</span>
+        </div>
+
+        <div className="flex justify-between">
+          <span className="text-[#85877D]">Amount received</span>
+          <span className="font-medium text-green-700">
+            {formatCurrency(amountPaid)}
+          </span>
+        </div>
+
+        <div className="flex justify-between border-t border-[#171916] pt-3">
+          <span className="font-medium text-[#171916]">Balance due</span>
+          <span className="font-serif text-lg text-[#171916]">
+            {formatCurrency(balance)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ========================================
+   A4 INVOICE PAGE
+======================================== */
+
+export function InvoicePage({ children }: InvoicePageProps) {
+  return (
+    <div
+      className="invoice-a4-page mx-auto bg-white px-[66px] py-[64px] text-[#171916] shadow-2xl"
+      style={{
+        width: A4_WIDTH,
+        minWidth: A4_WIDTH,
+        minHeight: A4_HEIGHT,
+        boxSizing: "border-box",
+        fontFamily: "DM Sans, sans-serif",
+      }}
+    >
+      {children}
+      <RecordedPaymentsSection />
+    </div>
+  );
+}
+
+/* ========================================
+   RESPONSIVE PREVIEW
+======================================== */
+
+function ResponsiveInvoicePreview({
+  children,
+  readOnly = false,
+}: ResponsiveInvoicePreviewProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
+  const [scale, setScale] = useState<number>(1);
+  const [contentHeight, setContentHeight] = useState<number>(A4_HEIGHT);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+
+    if (!viewport || !content) return;
+
+    const updatePreview = () => {
+      const availableWidth = viewport.clientWidth;
+
+      if (!availableWidth) return;
+
+      const nextScale = Math.min(1, availableWidth / A4_WIDTH);
+
+      const actualHeight = Math.max(
+        A4_HEIGHT,
+        content.scrollHeight,
+        content.offsetHeight,
+      );
+
+      setScale(nextScale);
+      setContentHeight(actualHeight);
+    };
+
+    updatePreview();
+
+    const observer = new ResizeObserver(updatePreview);
+
+    observer.observe(viewport);
+    observer.observe(content);
+
+    window.addEventListener("resize", updatePreview);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updatePreview);
+    };
+  }, []);
+
+  return (
+    <div className="w-full min-w-0 rounded-2xl bg-[#E9E7E0] p-3 sm:p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#85877D]">
+        <span>
+          {readOnly ? "A4 DOCUMENT · PREVIEW" : "A4 DOCUMENT · CLICK TO EDIT"}
+        </span>
+
+        <span>210 × 297 mm · A4</span>
+      </div>
+
+      <div ref={viewportRef} className="w-full overflow-hidden">
+        <div
+          className="mx-auto"
+          style={{
+            width: `${A4_WIDTH * scale}px`,
+            height: `${contentHeight * scale}px`,
+            position: "relative",
+          }}
+        >
+          <div
+            ref={contentRef}
+            style={{
+              width: `${A4_WIDTH}px`,
+              minHeight: `${A4_HEIGHT}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+            }}
+          >
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ========================================
+   EDITABLE FIELD
+======================================== */
+
+function EditableField({
+  value,
+  onChange,
+  placeholder,
+  className = "",
+  type = "text",
+  multiline = false,
+  style,
+}: EditableFieldProps) {
+  const fieldValue = value ?? "";
+
+  if (multiline) {
+    return (
+      <textarea
+        value={fieldValue}
+        onChange={(e: ChangeEvent<HTMLTextAreaElement>) =>
+          onChange(e.target.value)
+        }
+        onMouseDown={(e: MouseEvent<HTMLTextAreaElement>) =>
+          e.stopPropagation()
+        }
+        onClick={(e: MouseEvent<HTMLTextAreaElement>) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        placeholder={placeholder}
+        rows={3}
+        style={style}
+        className={`${inputClass} ${className} resize-y`}
+      />
+    );
+  }
+
+  return (
+    <input
+      type={type}
+      value={fieldValue}
+      onChange={(e: ChangeEvent<HTMLInputElement>) =>
+        onChange(e.target.value)
+      }
+      onMouseDown={(e: MouseEvent<HTMLInputElement>) => e.stopPropagation()}
+      onClick={(e: MouseEvent<HTMLInputElement>) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      placeholder={placeholder}
+      style={style}
+      className={`${inputClass} ${className}`}
+    />
+  );
+}
+
+/* ========================================
+   READ-ONLY INVOICE BLOCK
+======================================== */
+
+function ReadOnlyInvoiceBlock({
+  kind,
+  text,
+  fontSize = 14,
+  color = DARK,
+  align = "left",
+  bold = false,
+  padding = 12,
+}: ReadOnlyInvoiceBlockProps) {
+  const { draft } = useInvoiceDraft();
+
+  const company = draft.company || {};
+  const client = draft.selectedClient || {};
+  const totals = draft.totals || {};
+  const items = draft.items || [];
+
+  const wrapperStyle: CSSProperties = {
+    padding: `${padding}px 0`,
+    fontSize: `${fontSize}px`,
+    color,
+    textAlign: align,
+    fontWeight: bold ? 700 : 400,
+    boxSizing: "border-box",
+  };
+
+  const DetailLine = ({ children }: { children?: ReactNode }) => (
+    <p className="whitespace-pre-line text-xs leading-6 text-[#66685F]">
+      {children || "—"}
+    </p>
+  );
+
+  return (
+    <div style={wrapperStyle}>
+      {kind === "brand" && (
+        <div className="flex items-center justify-between gap-4 border-b border-[#B49A72]/50 pb-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden border border-[#B49A72]/30 bg-[#171916]">
+              {company.logo ? (
+                <img
+                  src={company.logo}
+                  alt="Company logo"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <span className="font-serif text-2xl text-[#B49A72]">I</span>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <p className="font-serif tracking-[0.12em]">
+                {company.name || "Your business"}
+              </p>
+
+              <p className="mt-1 text-[9px] uppercase tracking-[0.3em] text-[#85877D]">
+                Business, beautifully managed.
+              </p>
+            </div>
+          </div>
+
+          <p className="shrink-0 text-right text-[10px] uppercase tracking-[0.2em] text-[#B49A72]">
+            Official document
+          </p>
+        </div>
+      )}
+
+      {kind === "title" && (
+        <div>
+          <p className="mb-2 text-[10px] uppercase tracking-[0.35em] text-[#B49A72]">
+            Business document
+          </p>
+
+          <p
+            className="font-serif leading-tight"
+            style={{
+              color,
+              fontSize: `${fontSize}px`,
+              fontWeight: bold ? 700 : 400,
+              textAlign: align,
+            }}
+          >
+            {text || "INVOICE"}
+          </p>
+        </div>
+      )}
+
+      {kind === "company" && (
+        <div>
+          <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+            From
+          </p>
+
+          <p className="font-serif text-lg">{company.name || "—"}</p>
+
+          <div className="mt-2 space-y-1">
+            <DetailLine>{company.address}</DetailLine>
+            <DetailLine>{company.email}</DetailLine>
+            <DetailLine>{company.phone}</DetailLine>
+            <DetailLine>{company.website}</DetailLine>
+            <DetailLine>{company.taxNumber}</DetailLine>
+          </div>
+        </div>
+      )}
+
+      {kind === "details" && (
+        <div className="grid grid-cols-2 gap-8 border-y border-[#E8E5DE] py-6">
+          <div className="min-w-0">
+            <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+              Bill to
+            </p>
+
+            <p className="font-serif text-base">{getClientName(client)}</p>
+
+            <div className="mt-2">
+              <DetailLine>
+                {client.address || client.billingAddress}
+              </DetailLine>
+              <DetailLine>{client.email}</DetailLine>
+              <DetailLine>{client.phone}</DetailLine>
+            </div>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div>
+              <span className="text-[#85877D]">Invoice number</span>
+              <p className="mt-1 font-medium">{draft.invoiceNumber || "—"}</p>
+            </div>
+
+            <div>
+              <span className="text-[#85877D]">Invoice date</span>
+              <p className="mt-1 font-medium">{draft.invoiceDate || "—"}</p>
+            </div>
+
+            <div>
+              <span className="text-[#85877D]">Due date</span>
+              <p className="mt-1 font-medium">{draft.dueDate || "—"}</p>
+            </div>
+
+            <div>
+              <span className="text-[#85877D]">Payment terms</span>
+              <p className="mt-1 font-medium">{draft.paymentTerms || "—"}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {kind === "table" && (
+        <table className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-y border-[#171916] text-[9px] uppercase tracking-[0.12em] text-[#85877D]">
+              <th className="py-4 pr-2 font-medium">Description</th>
+              <th className="w-[65px] px-1 py-4 text-right font-medium">Qty</th>
+              <th className="w-[100px] px-1 py-4 text-right font-medium">
+                Rate
+              </th>
+              <th className="w-[110px] py-4 pl-2 text-right font-medium">
+                Amount
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {items.map((item, index) => (
+              <tr
+                key={item.id || index}
+                className="border-b border-[#EEECE6]"
+              >
+                <td className="py-3 pr-2">
+                  <p>{item.description || "—"}</p>
+                  <p className="mt-1 text-[10px] text-[#99998F]">
+                    Tax: {Number(item.taxRate || 0)}%
+                  </p>
+                </td>
+
+                <td className="px-1 py-3 text-right">
+                  {Number(item.quantity || 0)}
+                </td>
+
+                <td className="px-1 py-3 text-right">
+                  {formatCurrency(item.rate)}
+                </td>
+
+                <td className="py-3 pl-2 text-right font-medium">
+                  {formatCurrency(
+                    Number(item.quantity || 0) * Number(item.rate || 0),
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {kind === "totals" && (
+        <div className="ml-auto max-w-[290px] space-y-3 border-t border-[#E8E5DE] pt-5 text-xs">
+          <div className="flex justify-between">
+            <span className="text-[#85877D]">Subtotal</span>
+            <span>{formatCurrency(totals.subtotal)}</span>
+          </div>
+
+          <div className="flex justify-between">
+            <span className="text-[#85877D]">Discount</span>
+            <span>- {formatCurrency(totals.discountAmount)}</span>
+          </div>
+
+          <div className="flex justify-between">
+            <span className="text-[#85877D]">Tax</span>
+            <span>{formatCurrency(totals.taxAmount)}</span>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between border-t border-[#171916] pt-4">
+            <span className="font-serif text-lg">Total</span>
+            <span className="font-serif text-xl">
+              {formatCurrency(totals.grandTotal)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {kind === "payment" && (
+        <div className="border-t border-[#E8E5DE] pt-5">
+          <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+            Payment information
+          </p>
+
+          <div className="grid grid-cols-2 gap-4 text-xs leading-6 text-[#66685F]">
+            <div>
+              <DetailLine>{company.bankName}</DetailLine>
+              <DetailLine>{company.accountName}</DetailLine>
+              <DetailLine>{company.accountNumber}</DetailLine>
+            </div>
+
+            <div>
+              <DetailLine>{company.ifscCode}</DetailLine>
+              <DetailLine>{company.upiId}</DetailLine>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {kind === "divider" && (
+        <div className="my-2 border-t border-[#B49A72]" />
+      )}
+
+      {kind === "signature" && (
+        <div className="mt-10 flex justify-end">
+          <div className="w-48 border-t border-[#B49A72] pt-3 text-center">
+            <p className="font-serif text-sm">Authorized Signature</p>
+            <p className="mt-1 text-[9px] uppercase tracking-widest text-[#99998F]">
+              {company.name || "Company"}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {kind === "notes" && (
+        <div className="space-y-4">
+          {draft.notes && (
+            <div>
+              <p className="mb-2 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+                Notes
+              </p>
+              <p className="whitespace-pre-wrap text-xs leading-6">
+                {draft.notes}
+              </p>
+            </div>
+          )}
+
+          {draft.terms && (
+            <div>
+              <p className="mb-2 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+                Terms & conditions
+              </p>
+              <p className="whitespace-pre-wrap text-xs leading-6">
+                {draft.terms}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {kind === "text" && (
+        <p
+          className="whitespace-pre-wrap leading-6"
+          style={{
+            color,
+            fontSize: `${fontSize}px`,
+            fontWeight: bold ? 700 : 400,
+            textAlign: align,
+          }}
+        >
+          {text}
+        </p>
+      )}
+    </div>
+  );
+}
+/* ========================================
+   INVOICE BLOCK
+======================================== */
+
+function InvoiceBlock({
+  kind = "text",
+  text = "Your text here",
+  fontSize = 14,
+  color = DARK,
+  align = "left",
+  bold = false,
+  padding = 12,
+}: InvoiceBlockProps) {
+  const {
+    connectors: { connect, drag },
+    actions,
+    isActive,
+  } = useNode((node) => ({
+    isActive: node.events.selected,
+  }));
+
+  const draftContext = useInvoiceDraft();
+
+  const [clientSearch, setClientSearch] = useState<string>("");
+
+  if (draftContext.readOnly) {
+    return (
+      <ReadOnlyInvoiceBlock
+        kind={kind}
+        text={text}
+        fontSize={fontSize}
+        color={color}
+        align={align}
+        bold={bold}
+        padding={padding}
+      />
+    );
+  }
+
+  const { draft, setDraft, clients, updateItem, addItem, removeItem } =
+    draftContext;
+
+  const company = draft.company;
+  const client = draft.selectedClient;
+
+  const filteredClients = clients.filter((item) => {
+    const search = clientSearch.toLowerCase().trim();
+
+    if (!search) return true;
+
+    return [getClientName(item), item.email, item.phone, item.companyName]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(search));
+  });
+
+  const totals = draft.totals;
+
+  const updateDraft = <K extends keyof InvoiceDraftState>(
+    key: K,
+    value: InvoiceDraftState[K],
+  ): void => {
+    setDraft((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  };
+
+  const updateCompany = (key: string, value: string): void => {
+    setDraft((prev) => ({
+      ...prev,
+      company: {
+        ...prev.company,
+        [key]: value,
+      },
+    }));
+  };
+
+  const updateText = (value: string): void => {
+    actions.setProp((props: Record<string, any>) => {
+      props.text = value;
+    });
+  };
+
+  const wrapperStyle: CSSProperties = {
+    padding: `${padding}px 0`,
+    fontSize: `${fontSize}px`,
+    color,
+    textAlign: align,
+    fontWeight: bold ? 700 : 400,
+    boxSizing: "border-box",
+  };
+
+  const field = (
+    key: string,
+    placeholder: string,
+    extra: Partial<EditableFieldProps> = {},
+  ) => (
+    <EditableField
+      value={company[key] ?? ""}
+      onChange={(value) => updateCompany(key, value)}
+      placeholder={placeholder}
+      {...extra}
+    />
+  );
+
+  return (
+    <div
+      ref={(ref: HTMLDivElement | null) => {
+        if (ref) connect(drag(ref));
+      }}
+      style={wrapperStyle}
+      className={`group relative border transition ${isActive
+        ? "border-[#B49A72] ring-2 ring-[#B49A72]/20"
+        : "border-transparent hover:border-dashed hover:border-[#B49A72]/60"
+        }`}
+    >
+      <div className="pointer-events-none absolute -left-7 top-2 opacity-0 transition group-hover:opacity-100">
+        <GripVertical size={16} className="text-[#B49A72]" />
+      </div>
+
+      {kind === "brand" && (
+        <div className="flex items-center justify-between gap-4 border-b border-[#B49A72]/50 pb-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden border border-[#B49A72]/30 bg-[#171916]">
+              {company.logo ? (
+                <img
+                  src={company.logo}
+                  alt="Company logo"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <span className="font-serif text-2xl text-[#B49A72]">I</span>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <EditableField
+                value={company.name}
+                onChange={(value) => updateCompany("name", value)}
+                placeholder="Your business name"
+                className="font-serif tracking-[0.12em]"
+              />
+
+              <p className="mt-1 text-[9px] uppercase tracking-[0.3em] text-[#85877D]">
+                Business, beautifully managed.
+              </p>
+
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[10px] font-medium text-[#9A7E54] hover:text-[#171916]">
+                <Upload size={12} />
+
+                {company.logo ? "Change logo" : "Upload logo"}
+
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  className="hidden"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+
+                    if (!file) return;
+
+                    if (!file.type.startsWith("image/")) {
+                      toast.error("Please select an image file.");
+                      e.target.value = "";
+                      return;
+                    }
+
+                    if (file.size > 8 * 1024 * 1024) {
+                      toast.error("Logo must be smaller than 8 MB.");
+                      e.target.value = "";
+                      return;
+                    }
+
+                    const reader = new FileReader();
+
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        updateCompany("logo", reader.result);
+                        toast.success("Logo uploaded successfully!");
+                      }
+                    };
+
+                    reader.onerror = () => {
+                      toast.error("Could not upload logo.");
+                    };
+
+                    reader.readAsDataURL(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+
+              {company.logo && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    updateCompany("logo", "");
+                    toast.success("Logo removed.");
+                  }}
+                  className="ml-3 inline-flex items-center gap-1 text-[10px] text-red-500"
+                >
+                  <X size={11} />
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="shrink-0 text-right text-[10px] uppercase tracking-[0.2em] text-[#B49A72]">
+            Official document
+          </p>
+        </div>
+      )}
+
+      {kind === "title" && (
+        <div>
+          <p className="mb-2 text-[10px] uppercase tracking-[0.35em] text-[#B49A72]">
+            Business document
+          </p>
+
+          <EditableField
+            value={text}
+            onChange={updateText}
+            placeholder="INVOICE"
+            className="border-none font-serif text-4xl leading-tight"
+            style={{
+              color,
+              fontSize: `${fontSize}px`,
+              fontWeight: bold ? 700 : 400,
+              textAlign: align,
+            }}
+          />
+        </div>
+      )}
+
+      {kind === "company" && (
+        <div>
+          <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+            From
+          </p>
+
+          {field("name", "Business name", {
+            className: "font-serif text-lg",
+          })}
+
+          <div className="mt-2 space-y-1 text-xs leading-6 text-[#66685F]">
+            {field("address", "Business address", {
+              multiline: true,
+            })}
+
+            {field("email", "Business email", {
+              type: "email",
+            })}
+
+            {field("phone", "Phone number", {
+              type: "tel",
+            })}
+
+            {field("website", "Website")}
+            {field("taxNumber", "Tax / GST number")}
+          </div>
+        </div>
+      )}
+
+      {kind === "details" && (
+        <div className="grid grid-cols-2 gap-8 border-y border-[#E8E5DE] py-6">
+          <div className="min-w-0">
+            <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+              Bill to
+            </p>
+
+            <input
+              type="text"
+              value={clientSearch}
+              onChange={(e) => setClientSearch(e.target.value)}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              placeholder="Search clients..."
+              className="mb-2 w-full rounded-lg border border-[#E8E5DE] bg-[#FAFAF8] px-3 py-2 text-xs outline-none focus:border-[#B49A72]"
+            />
+
+            <select
+              value={draft.selectedClientId || ""}
+              onChange={(e) => {
+                updateDraft("selectedClientId", e.target.value);
+                setClientSearch("");
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className="mb-3 w-full border-b border-dashed border-[#B49A72]/50 bg-transparent py-2 font-serif text-sm outline-none"
+            >
+              <option value="">Select a client</option>
+
+              {filteredClients.map((item) => (
+                <option
+                  key={getClientId(item)}
+                  value={String(getClientId(item))}
+                >
+                  {getClientName(item)}
+                  {item.email ? ` · ${item.email}` : ""}
+                </option>
+              ))}
+            </select>
+
+            {clients.length === 0 ? (
+              <p className="text-xs leading-5 text-[#A06A5D]">
+                No clients found. Please add a client before creating an
+                invoice.
+              </p>
+            ) : !filteredClients.length ? (
+              <p className="text-xs text-[#85877D]">
+                No matching clients found.
+              </p>
+            ) : null}
+
+            {client ? (
+              <div className="rounded-xl border border-[#E8E5DE] bg-[#FAFAF8] p-4">
+                <p className="font-serif text-base text-[#171916]">
+                  {getClientName(client)}
+                </p>
+
+                <div className="mt-2 space-y-1 text-xs leading-5 text-[#66685F]">
+                  <p className="whitespace-pre-line">
+                    {client.address ||
+                      client.billingAddress ||
+                      "No address added"}
+                  </p>
+
+                  {client.email && <p>{client.email}</p>}
+                  {client.phone && <p>{client.phone}</p>}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-[#85877D]">
+                Select a client to automatically add their details.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div>
+              <span className="text-[#85877D]">Invoice number</span>
+
+              <p className="mt-1 font-medium">
+                {draft.invoiceNumber || "Generated automatically when saved"}
+              </p>
+            </div>
+
+            <div>
+              <span className="text-[#85877D]">Invoice date</span>
+
+              <EditableField
+                type="date"
+                value={draft.invoiceDate}
+                onChange={(value) => updateDraft("invoiceDate", value)}
+              />
+            </div>
+
+            <div>
+              <span className="text-[#85877D]">Due date</span>
+
+              <EditableField
+                type="date"
+                value={draft.dueDate}
+                onChange={(value) => updateDraft("dueDate", value)}
+              />
+            </div>
+
+            <div>
+              <span className="text-[#85877D]">Payment terms</span>
+
+              <EditableField
+                value={draft.paymentTerms}
+                onChange={(value) => updateDraft("paymentTerms", value)}
+                placeholder="Payment terms"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {kind === "table" && (
+        <div>
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-y border-[#171916] text-[9px] uppercase tracking-[0.12em] text-[#85877D]">
+                <th className="py-4 pr-2 font-medium">Description</th>
+
+                <th className="w-[65px] px-1 py-4 text-right font-medium">
+                  Qty
+                </th>
+
+                <th className="w-[100px] px-1 py-4 text-right font-medium">
+                  Rate
+                </th>
+
+                <th className="w-[110px] py-4 pl-2 text-right font-medium">
+                  Amount
+                </th>
+
+                <th className="w-7"></th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {draft.items.map((item) => (
+                <tr key={item.id} className="border-b border-[#EEECE6]">
+                  <td className="py-3 pr-2">
+                    <input
+                      value={item.description}
+                      onChange={(e) =>
+                        updateItem(item.id, "description", e.target.value)
+                      }
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      placeholder="Item description"
+                      className="w-full border-b border-dashed border-transparent bg-transparent py-1 outline-none hover:border-[#B49A72]/40 focus:border-[#B49A72]"
+                    />
+
+                    <div className="mt-1 flex items-center gap-2 text-[10px] text-[#99998F]">
+                      Tax
+
+                      <input
+                        type="number"
+                        min="0"
+                        value={item.taxRate}
+                        onChange={(e) =>
+                          updateItem(item.id, "taxRate", e.target.value)
+                        }
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-12 border-b border-dashed border-transparent bg-transparent text-center outline-none focus:border-[#B49A72]"
+                      />
+
+                      %
+                    </div>
+                  </td>
+
+                  <td className="px-1 py-3 text-right">
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.quantity}
+                      onChange={(e) =>
+                        updateItem(item.id, "quantity", e.target.value)
+                      }
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={smallInputClass}
+                    />
+                  </td>
+
+                  <td className="px-1 py-3 text-right">
+                    <input
+                      type="number"
+                      min="0"
+                      value={item.rate}
+                      onChange={(e) =>
+                        updateItem(item.id, "rate", e.target.value)
+                      }
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={smallInputClass}
+                    />
+                  </td>
+
+                  <td className="py-3 pl-2 text-right font-medium">
+                    {formatCurrency(
+                      Number(item.quantity || 0) * Number(item.rate || 0),
+                    )}
+                  </td>
+
+                  <td className="text-right">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeItem(item.id);
+                      }}
+                      className="rounded p-1 text-red-400 hover:bg-red-50"
+                      title="Remove item"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              addItem();
+            }}
+            className="mt-4 flex items-center gap-2 text-xs font-medium text-[#9A7E54] hover:text-[#171916]"
+          >
+            <Plus size={14} />
+            Add line item
+          </button>
+        </div>
+      )}
+
+      {kind === "totals" && (
+        <div className="ml-auto max-w-[290px] space-y-3 border-t border-[#E8E5DE] pt-5 text-xs">
+          <div className="flex justify-between">
+            <span className="text-[#85877D]">Subtotal</span>
+            <span>{formatCurrency(totals.subtotal)}</span>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#85877D]">Discount</span>
+              <span>- {formatCurrency(totals.discountAmount)}</span>
+            </div>
+
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <select
+                value={draft.discountType}
+                onChange={(e) =>
+                  updateDraft(
+                    "discountType",
+                    e.target.value as "percentage" | "fixed",
+                  )
+                }
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="rounded border border-[#B49A72]/30 bg-white px-2 py-1 text-[10px]"
+              >
+                <option value="percentage">Percentage</option>
+                <option value="fixed">Fixed amount</option>
+              </select>
+
+              <input
+                type="number"
+                min="0"
+                value={draft.discount}
+                onChange={(e) => updateDraft("discount", e.target.value)}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="w-16 rounded border border-[#B49A72]/30 px-2 py-1 text-right text-[10px] outline-none"
+              />
+
+              <span className="text-[10px] text-[#85877D]">
+                {draft.discountType === "percentage" ? "%" : "₹"}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex justify-between">
+            <span className="text-[#85877D]">Tax</span>
+            <span>{formatCurrency(totals.taxAmount)}</span>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between border-t border-[#171916] pt-4">
+            <span className="font-serif text-lg">Total</span>
+            <span className="font-serif text-xl">
+              {formatCurrency(totals.grandTotal)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {kind === "payment" && (
+        <div className="border-t border-[#E8E5DE] pt-5">
+          <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+            Payment information
+          </p>
+
+          <div className="grid grid-cols-2 gap-4 text-xs leading-6 text-[#66685F]">
+            <div>
+              <EditableField
+                value={company.bankName}
+                onChange={(value) => updateCompany("bankName", value)}
+                placeholder="Bank name"
+              />
+
+              <EditableField
+                value={company.accountName}
+                onChange={(value) => updateCompany("accountName", value)}
+                placeholder="Account name"
+              />
+
+              <EditableField
+                value={company.accountNumber}
+                onChange={(value) => updateCompany("accountNumber", value)}
+                placeholder="Account number"
+              />
+            </div>
+
+            <div>
+              <EditableField
+                value={company.ifscCode}
+                onChange={(value) => updateCompany("ifscCode", value)}
+                placeholder="IFSC code"
+              />
+
+              <EditableField
+                value={company.upiId}
+                onChange={(value) => updateCompany("upiId", value)}
+                placeholder="UPI ID"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {kind === "divider" && (
+        <div className="my-2 border-t border-[#B49A72]" />
+      )}
+
+      {kind === "signature" && (
+        <div className="mt-10 flex justify-end">
+          <div className="w-48 border-t border-[#B49A72] pt-3 text-center">
+            <p className="font-serif text-sm">Authorized Signature</p>
+
+            <p className="mt-1 text-[9px] uppercase tracking-widest text-[#99998F]">
+              {company.name || "Company"}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {kind === "notes" && (
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+              Notes
+            </p>
+
+            <EditableField
+              value={draft.notes}
+              onChange={(value) => updateDraft("notes", value)}
+              placeholder="Add a note for your client..."
+              multiline
+              className="text-xs leading-6"
+            />
+          </div>
+
+          <div>
+            <p className="mb-2 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
+              Terms & conditions
+            </p>
+
+            <EditableField
+              value={draft.terms}
+              onChange={(value) => updateDraft("terms", value)}
+              placeholder="Enter your terms and conditions..."
+              multiline
+              className="text-xs leading-6"
+            />
+          </div>
+        </div>
+      )}
+
+      {kind === "text" && (
+        <p
+          className="whitespace-pre-wrap leading-6"
+          style={{
+            color,
+            fontSize: `${fontSize}px`,
+            fontWeight: bold ? 700 : 400,
+            textAlign: align,
+          }}
+        >
+          {text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ========================================
+   SETTINGS PANEL
+======================================== */
+
+function SettingsPanel() {
+  const { selectedId, selectedProps, actions } = useEditor(
+    (state, query) => {
+      const id = query.getEvent("selected").first();
+      const node = id ? query.node(id).get() : null;
+
+      return {
+        selectedId: id || null,
+        selectedProps: node ? node.data.props : null,
+      };
+    },
+  );
+
+  const updateProp = (key: string, value: unknown): void => {
+    if (!selectedId) return;
+
+    actions.setProp(selectedId, (props) => {
+      props[key] = value;
+    });
+  };
+
+  return (
+    <aside className="rounded-2xl border border-[#171916]/10 bg-white p-5">
+      <p className="text-[10px] uppercase tracking-[0.25em] text-[#B49A72]">
+        Properties
+      </p>
+
+      <h3 className="mt-2 font-serif text-2xl text-[#171916]">Customize</h3>
+
+      {!selectedProps ? (
+        <p className="mt-5 text-sm leading-6 text-[#85877D]">
+          Select a section on the invoice to customize its appearance.
+        </p>
+      ) : (
+        <div className="mt-6 space-y-5">
+          {(selectedProps.kind === "text" ||
+            selectedProps.kind === "title") && (
+              <div>
+                <label className="mb-2 block text-xs font-medium text-[#66685F]">
+                  Text content
+                </label>
+
+                <textarea
+                  value={selectedProps.text ?? ""}
+                  onChange={(e) => updateProp("text", e.target.value)}
+                  rows={3}
+                  className="w-full rounded-xl border border-[#171916]/10 bg-[#F7F6F2] p-3 text-sm outline-none focus:border-[#B49A72]"
+                />
+              </div>
+            )}
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-[#66685F]">
+              Font size: {selectedProps.fontSize ?? 14}px
+            </label>
+
+            <input
+              type="range"
+              min="9"
+              max="60"
+              value={selectedProps.fontSize ?? 14}
+              onChange={(e) => updateProp("fontSize", Number(e.target.value))}
+              className="w-full accent-[#B49A72]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-[#66685F]">
+              Text colour
+            </label>
+
+            <div className="flex items-center gap-3">
+              <input
+                type="color"
+                value={selectedProps.color || DARK}
+                onChange={(e) => updateProp("color", e.target.value)}
+                className="h-11 w-16 cursor-pointer rounded-lg border border-[#171916]/10 bg-white p-1"
+              />
+
+              <span className="text-xs uppercase text-[#85877D]">
+                {selectedProps.color || DARK}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-[#66685F]">
+              Alignment
+            </label>
+
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { value: "left", icon: AlignLeft },
+                { value: "center", icon: AlignCenter },
+                { value: "right", icon: AlignRight },
+              ].map(({ value, icon: Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => updateProp("align", value)}
+                  className={`flex justify-center rounded-lg border p-3 ${selectedProps.align === value
+                    ? "border-[#B49A72] bg-[#B49A72]/10"
+                    : "border-[#171916]/10"
+                    }`}
+                >
+                  <Icon size={16} />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-[#66685F]">
+              Spacing: {selectedProps.padding ?? 12}px
+            </label>
+
+            <input
+              type="range"
+              min="0"
+              max="50"
+              value={selectedProps.padding ?? 12}
+              onChange={(e) => updateProp("padding", Number(e.target.value))}
+              className="w-full accent-[#B49A72]"
+            />
+          </div>
+
+          <label className="flex items-center gap-3 text-sm text-[#66685F]">
+            <input
+              type="checkbox"
+              checked={Boolean(selectedProps.bold)}
+              onChange={(e) => updateProp("bold", e.target.checked)}
+              className="accent-[#B49A72]"
+            />
+            Bold text
+          </label>
+
+          <button
+            type="button"
+            onClick={() => actions.delete(selectedId)}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm text-red-600 hover:bg-red-50"
+          >
+            <Trash2 size={15} />
+            Delete element
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/* ========================================
+   TOOLBOX
+======================================== */
+
+function Toolbox() {
+  const { connectors } = useEditor();
+
+  const elements: ToolboxElement[] = [
+    { kind: "brand", label: "Brand header", icon: Building2 },
+    {
+      kind: "title",
+      label: "Invoice title",
+      icon: Type,
+      text: "INVOICE",
+    },
+    { kind: "company", label: "Company details", icon: Building2 },
+    { kind: "details", label: "Client & dates", icon: UserRound },
+    { kind: "table", label: "Items table", icon: Table2 },
+    { kind: "totals", label: "Invoice totals", icon: FileText },
+    { kind: "payment", label: "Payment details", icon: CreditCard },
+    { kind: "notes", label: "Notes & terms", icon: FileText },
+    { kind: "divider", label: "Gold divider", icon: Minus },
+    { kind: "signature", label: "Signature", icon: AlignRight },
+    {
+      kind: "text",
+      label: "Text block",
+      icon: AlignLeft,
+      text: "Add your text here.",
+    },
+  ];
+
+  return (
+    <div className="max-h-[calc(100vh-190px)] space-y-5 overflow-y-auto pr-1">
+      <aside className="rounded-2xl bg-[#171916] p-5 text-[#F7F6F2]">
+        <p className="text-[10px] uppercase tracking-[0.25em] text-[#B49A72]">
+          Design studio
+        </p>
+
+        <h3 className="mt-2 font-serif text-2xl">Elements</h3>
+
+        <p className="mt-2 text-xs leading-5 text-white/45">
+          Drag elements onto your invoice.
+        </p>
+
+        <div className="mt-6 space-y-2">
+          {elements.map((item) => {
+            const Icon = item.icon;
+
+            return (
+              <div
+                key={item.kind}
+                ref={(ref: HTMLDivElement | null) => {
+                  if (ref) {
+                    connectors.create(
+                      ref,
+                      <InvoiceBlock
+                        kind={item.kind}
+                        text={item.text || ""}
+                      />,
+                    );
+                  }
+                }}
+                className="flex cursor-grab items-center gap-3 rounded-xl border border-white/10 px-3 py-3 text-sm transition hover:border-[#B49A72]/60 hover:bg-white/5 active:cursor-grabbing"
+              >
+                <Icon size={16} className="shrink-0 text-[#B49A72]" />
+                <span>{item.label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+
+      <SettingsPanel />
+    </div>
+  );
+}
+
+/* ========================================
+   EDITOR TOOLBAR
+======================================== */
+
+function EditorToolbar({
+  onSave,
+  saving,
+  isEditing,
+}: EditorToolbarProps) {
+  const { actions, query } = useEditor();
+
+  const saveTemplate = (): void => {
+    try {
+      localStorage.setItem(TEMPLATE_KEY, query.serialize());
+      toast.success("Design template saved");
+    } catch (error) {
+      console.error(error);
+      toast.error("Could not save design template.");
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#171916]/10 bg-white p-4">
+      <div>
+        <p className="text-[10px] uppercase tracking-[0.25em] text-[#B49A72]">
+          INVORA / WORKSPACE
+        </p>
+
+        <h2 className="mt-1 font-serif text-xl text-[#171916]">
+          {isEditing ? "Edit invoice" : "Invoice designer"}
+        </h2>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => actions.history.undo()}
+          title="Undo"
+          className="rounded-lg border border-[#171916]/10 p-2.5 hover:bg-[#F7F6F2]"
+        >
+          <Undo2 size={17} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => actions.history.redo()}
+          title="Redo"
+          className="rounded-lg border border-[#171916]/10 p-2.5 hover:bg-[#F7F6F2]"
+        >
+          <Redo2 size={17} />
+        </button>
+
+        <button
+          type="button"
+          onClick={saveTemplate}
+          className="rounded-lg border border-[#171916]/10 px-4 py-2.5 text-sm hover:bg-[#F7F6F2]"
+        >
+          Save template
+        </button>
+
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={saving}
+          className="flex items-center gap-2 rounded-lg bg-[#171916] px-4 py-2.5 text-sm text-white hover:bg-[#34362F] disabled:opacity-50"
+        >
+          <Save size={15} />
+
+          {saving
+            ? "Saving..."
+            : isEditing
+              ? "Update invoice"
+              : "Create invoice"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ========================================
+   MAIN DESIGNER CONTENT
+======================================== */
+
+function InvoiceDesignerContent({
+  clients,
+  company,
+  addInvoice,
+  updateInvoice,
+  invoiceToEdit,
+  navigate,
+}: InvoiceDesignerContentProps) {
+  const [saving, setSaving] = useState<boolean>(false);
+
+  const [savedDesign] = useState<string | null>(() => {
+    try {
+      return (
+        invoiceToEdit?.design?.layout ||
+        localStorage.getItem(TEMPLATE_KEY) ||
+        null
+      );
+    } catch {
+      return invoiceToEdit?.design?.layout || null;
+    }
+  });
+
+  const [draft, setDraft] = useState<InvoiceDraftState>(() => ({
+    company: {
+      ...(invoiceToEdit?.company || company || {}),
+    },
+
+    selectedClientId: String(
+      invoiceToEdit?.clientId ??
+      invoiceToEdit?.client?.id ??
+      invoiceToEdit?.client?._id ??
+      "",
+    ),
+
+    invoiceNumber: String(invoiceToEdit?.id || ""),
+
+    invoiceDate:
+      invoiceToEdit?.invoiceDate || invoiceToEdit?.date || getLocalDate(),
+
+    dueDate: invoiceToEdit?.dueDate || "",
+
+    paymentTerms:
+      invoiceToEdit?.paymentTerms ||
+      company?.paymentTerms ||
+      "Due within 7 days",
+
+    discountType:
+      invoiceToEdit?.discountType === "fixed" ? "fixed" : "percentage",
+
+    discount: invoiceToEdit?.discount ?? 0,
+
+    notes: invoiceToEdit?.notes || "",
+
+    terms: invoiceToEdit?.terms || "Please make the payment by the due date.",
+
+    items:
+      invoiceToEdit?.items?.length > 0
+        ? (invoiceToEdit?.items ?? []).map((item: Record<string, any>, index: number) => ({
+          ...item,
+          id: item.id ?? Date.now() + index,
+        }))
+        : defaultItems.map((item) => ({ ...item })),
+  }));
+
+  const selectedClient =
+    clients.find(
+      (client) =>
+        String(getClientId(client)) === String(draft.selectedClientId),
+    ) ||
+    invoiceToEdit?.client ||
+    null;
+
+  const subtotal = draft.items.reduce(
+    (sum: number, item: InvoiceItem) =>
+      sum + Number(item.quantity || 0) * Number(item.rate || 0),
+    0,
+  );
+
+  const discountAmount =
+    draft.discountType === "percentage"
+      ? (subtotal * Number(draft.discount || 0)) / 100
+      : Number(draft.discount || 0);
+
+  const taxableAmount = Math.max(0, subtotal - discountAmount);
+
+  const taxAmount = draft.items.reduce(
+    (sum: number, item: InvoiceItem) => {
+      const itemSubtotal =
+        Number(item.quantity || 0) * Number(item.rate || 0);
+
+      const share = subtotal > 0 ? itemSubtotal / subtotal : 0;
+
+      const discountedItem = itemSubtotal - discountAmount * share;
+
+      return (
+        sum + (Math.max(0, discountedItem) * Number(item.taxRate || 0)) / 100
+      );
+    },
+    0,
+  );
+
+  const totals: InvoiceTotals = {
+    subtotal,
+    discountAmount,
+    taxableAmount,
+    taxAmount,
+    grandTotal: taxableAmount + taxAmount,
+  };
+
+  const updateItem = (
+    id: string | number,
+    key: keyof InvoiceItem,
+    value: string,
+  ): void => {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === id ? { ...item, [key]: value } : item,
+      ),
+    }));
+  };
+
+  const addItem = (): void => {
+    setDraft((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        {
+          id: Date.now(),
+          description: "",
+          quantity: 1,
+          rate: 0,
+          taxRate: 18,
+        },
+      ],
+    }));
+  };
+
+  const removeItem = (id: string | number): void => {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.id !== id),
+    }));
+  };
+
+  const saveInvoice = (): void => {
+    if (saving) return;
+
+    if (!selectedClient) {
+      toast.error("Select a client directly on the invoice.");
+      return;
+    }
+
+    if (!draft.invoiceDate) {
+      toast.error("Enter the invoice date.");
+      return;
+    }
+
+    if (!draft.dueDate) {
+      toast.error("Enter the due date on the invoice.");
+      return;
+    }
+
+    if (draft.dueDate < draft.invoiceDate) {
+      toast.error("Due date cannot be before invoice date.");
+      return;
+    }
+
+    if (
+      !draft.items.length ||
+      draft.items.some((item) => !String(item.description || "").trim())
+    ) {
+      toast.error("Please complete every item description.");
+      return;
+    }
+
+    if (
+      draft.items.some(
+        (item) =>
+          Number(item.quantity) <= 0 ||
+          Number(item.rate) < 0 ||
+          Number(item.taxRate) < 0,
+      )
+    ) {
+      toast.error("Check your quantities, rates and tax values.");
+      return;
+    }
+
+    if (totals.grandTotal <= 0) {
+      toast.error("Invoice total must be greater than zero.");
+      return;
+    }
+
+    if (draft.discountType === "percentage" && Number(draft.discount) > 100) {
+      toast.error("Percentage discount cannot exceed 100%.");
+      return;
+    }
+
+    if (draft.discountType === "fixed" && Number(draft.discount) > subtotal) {
+      toast.error("Discount cannot exceed the subtotal.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const existingPaid = invoiceToEdit
+        ? Number(invoiceToEdit.amountPaid ?? invoiceToEdit.paidAmount ?? 0)
+        : 0;
+
+      const existingPayments: InvoicePayment[] = Array.isArray(
+        invoiceToEdit?.payments,
+      )
+        ? invoiceToEdit.payments
+        : [];
+
+      const balance = Math.max(0, totals.grandTotal - existingPaid);
+
+      let status = "Pending";
+
+      if (invoiceToEdit?.status === "Draft") {
+        status = "Draft";
+      } else if (invoiceToEdit?.status === "Cancelled") {
+        status = "Cancelled";
+      } else if (totals.grandTotal > 0 && balance <= 0) {
+        status = "Paid";
+      } else if (existingPaid > 0) {
+        status = "Partially Paid";
+      } else if (draft.dueDate < getLocalDate()) {
+        status = "Overdue";
+      }
+
+      let currentLayout = savedDesign;
+
+      try {
+        const serializedLayout = localStorage.getItem(TEMPLATE_KEY);
+
+        if (serializedLayout) {
+          currentLayout = serializedLayout;
+        }
+      } catch {
+        // Keep the existing invoice layout.
+      }
+
+      const invoiceData: Record<string, any> = {
+        invoiceType: invoiceToEdit?.invoiceType || "Standard",
+
+        clientId: getClientId(selectedClient),
+        client: { ...selectedClient },
+        clientName: getClientName(selectedClient),
+        clientEmail: selectedClient.email || "",
+
+        company: { ...draft.company },
+
+        invoiceDate: draft.invoiceDate,
+        dueDate: draft.dueDate,
+        paymentTerms: draft.paymentTerms,
+
+        items: draft.items.map((item) => ({
+          ...item,
+          quantity: Number(item.quantity),
+          rate: Number(item.rate),
+          taxRate: Number(item.taxRate),
+        })),
+
+        subtotal: totals.subtotal,
+        discountType: draft.discountType,
+        discount: Number(draft.discount),
+        discountAmount: totals.discountAmount,
+        taxableAmount: totals.taxableAmount,
+        taxAmount: totals.taxAmount,
+
+        total: totals.grandTotal,
+        grandTotal: totals.grandTotal,
+
+        amountPaid: existingPaid,
+        balance,
+        payments: existingPayments,
+
+        status,
+
+        notes: draft.notes,
+        terms: draft.terms,
+
+        design: {
+          ...(invoiceToEdit?.design || {}),
+          version: 3,
+          layout: currentLayout,
+        },
+      };
+
+      if (invoiceToEdit) {
+        updateInvoice(invoiceToEdit.id, invoiceData);
+
+        toast.success("Invoice updated successfully!");
+
+        navigate(`/invoices/${invoiceToEdit.id}`);
+      } else {
+        const invoice = addInvoice(invoiceData);
+
+        if (!invoice || !invoice.id) {
+          throw new Error("Invoice was not returned with an ID.");
+        }
+
+        toast.success("Invoice created successfully!");
+
+        navigate(`/invoices/${invoice.id}`);
+      }
+    } catch (error: unknown) {
+      console.error("Invoice save error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not save invoice.",
+      );
+
+      setSaving(false);
+    }
+  };
+
+  const payments: InvoicePayment[] = Array.isArray(invoiceToEdit?.payments)
+    ? invoiceToEdit.payments
+    : [];
+
+  const calculatedPaid = Number(
+    invoiceToEdit?.amountPaid ??
+    invoiceToEdit?.paidAmount ??
+    payments.reduce(
+      (sum: number, payment: InvoicePayment) =>
+        sum + Number(payment.amount || 0),
+      0,
+    ),
+  );
+
+  const contextValue: DraftContextType = {
+    draft: {
+      ...draft,
+      selectedClient,
+      totals,
+      payments,
+      amountPaid: calculatedPaid,
+      balance: Math.max(0, totals.grandTotal - calculatedPaid),
+    },
+
+    setDraft,
+    clients,
+    updateItem,
+    addItem,
+    removeItem,
+  };
+
+  return (
+    <DraftContext.Provider value={contextValue}>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => navigate("/invoices")}
+            className="flex items-center gap-2 text-sm text-[#66685F] hover:text-[#171916]"
+          >
+            <ArrowLeft size={17} />
+            Back to invoices
+          </button>
+
+          <span className="rounded-full border border-[#B49A72]/40 bg-[#B49A72]/10 px-3 py-1.5 text-[10px] uppercase tracking-[0.2em] text-[#8E744F]">
+            {invoiceToEdit ? `Editing ${invoiceToEdit.id}` : "New invoice"}
+          </span>
+        </div>
+
+        <Editor resolver={{ InvoicePage, InvoiceBlock }}>
+          <EditorToolbar
+            onSave={saveInvoice}
+            saving={saving}
+            isEditing={Boolean(invoiceToEdit)}
+          />
+
+          <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
+            <Toolbox />
+
+            <div className="min-w-0">
+              <ResponsiveInvoicePreview>
+                <Frame data={savedDesign || undefined}>
+                  <Element id="invoice-page" is={InvoicePage} canvas>
+                    <InvoiceBlock kind="brand" padding={0} />
+
+                    <InvoiceBlock
+                      kind="title"
+                      text="INVOICE"
+                      fontSize={44}
+                      padding={30}
+                    />
+
+                    <InvoiceBlock kind="company" padding={10} />
+
+                    <InvoiceBlock kind="details" padding={22} />
+
+                    <InvoiceBlock kind="table" padding={20} />
+
+                    <InvoiceBlock kind="totals" padding={20} />
+
+                    <InvoiceBlock kind="payment" padding={25} />
+
+                    <InvoiceBlock kind="notes" padding={20} />
+
+                    <InvoiceBlock
+                      kind="text"
+                      text="Thank you for your business."
+                      color="#85877D"
+                      fontSize={11}
+                      align="center"
+                      padding={20}
+                    />
+
+                    <InvoiceBlock kind="signature" padding={10} />
+                  </Element>
+                </Frame>
+              </ResponsiveInvoicePreview>
+            </div>
+          </div>
+        </Editor>
+      </div>
+    </DraftContext.Provider>
+  );
+}
+
+/* ========================================
+   READ-ONLY INVOICE PREVIEW EXPORT
+======================================== */
+
+export function InvoicePreviewLayout({
+  invoice,
+}: InvoicePreviewLayoutProps) {
+  const savedLayout = invoice?.design?.layout || null;
+
+  const items: InvoiceItem[] = Array.isArray(invoice?.items)
+    ? invoice.items
+    : [];
+
+  const company = invoice?.company || {};
+  const client = invoice?.client || {};
+
+  const subtotal =
+    Number(invoice?.subtotal) ||
+    items.reduce(
+      (sum, item) =>
+        sum + Number(item.quantity || 0) * Number(item.rate || 0),
+      0,
+    );
+
+  const discountAmount = Number(invoice?.discountAmount) || 0;
+
+  const taxAmount = Number(invoice?.taxAmount) || 0;
+
+  const grandTotal =
+    Number(invoice?.grandTotal) ||
+    Number(invoice?.total) ||
+    subtotal - discountAmount + taxAmount;
+
+  const payments: InvoicePayment[] = Array.isArray(invoice?.payments)
+    ? invoice.payments
+    : [];
+
+  const paymentsTotal = payments.reduce(
+    (sum, payment) => sum + Number(payment.amount || 0),
+    0,
+  );
+
+  const amountPaid = Number(
+    invoice?.amountPaid ?? invoice?.paidAmount ?? paymentsTotal,
+  );
+
+  const balance = Math.max(0, grandTotal - amountPaid);
+
+  const draft: InvoiceDraft = {
+    readOnly: true,
+
+    company,
+    selectedClient: client,
+    selectedClientId: String(invoice?.clientId || client.id || ""),
+
+    invoiceNumber: String(invoice?.id || ""),
+    invoiceDate: invoice?.invoiceDate || "",
+    dueDate: invoice?.dueDate || "",
+    paymentTerms: invoice?.paymentTerms || "",
+
+    discountType: invoice?.discountType === "fixed" ? "fixed" : "percentage",
+    discount: invoice?.discount ?? 0,
+
+    items,
+    notes: invoice?.notes || "",
+    terms: invoice?.terms || "",
+
+    payments,
+    amountPaid,
+    balance,
+
+    totals: {
+      subtotal,
+      discountAmount,
+      taxAmount,
+      grandTotal,
+    },
+  };
+
+  const defaultLayout = (
+    <Element id="invoice-page" is={InvoicePage} canvas>
+      <InvoiceBlock kind="brand" padding={0} />
+
+      <InvoiceBlock kind="title" text="INVOICE" fontSize={44} padding={30} />
+
+      <InvoiceBlock kind="company" padding={10} />
+      <InvoiceBlock kind="details" padding={22} />
+      <InvoiceBlock kind="table" padding={20} />
+      <InvoiceBlock kind="totals" padding={20} />
+      <InvoiceBlock kind="payment" padding={25} />
+      <InvoiceBlock kind="notes" padding={20} />
+
+      <InvoiceBlock
+        kind="text"
+        text="Thank you for your business."
+        color="#85877D"
+        fontSize={11}
+        align="center"
+        padding={20}
+      />
+
+      <InvoiceBlock kind="signature" padding={10} />
+    </Element>
+  );
+
+  return (
+    <DraftContext.Provider
+      value={{
+        readOnly: true,
+        draft,
+        clients: [],
+        setDraft: () => { },
+        updateItem: () => { },
+        addItem: () => { },
+        removeItem: () => { },
+      }}
+    >
+      <Editor enabled={false} resolver={{ InvoicePage, InvoiceBlock }}>
+        <ResponsiveInvoicePreview readOnly>
+          {savedLayout ? (
+            <Frame data={savedLayout} />
+          ) : (
+            <Frame>{defaultLayout}</Frame>
+          )}
+        </ResponsiveInvoicePreview>
+      </Editor>
+    </DraftContext.Provider>
+  );
+}
+
+/* ========================================
+   PAGE EXPORT
+======================================== */
+
+export default function InvoiceDesigner() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const {
+    clients = [],
+    invoices = [],
+    company,
+    addInvoice,
+    updateInvoice,
+  } = useData();
+
+  const editId = searchParams.get("edit");
+
+  const invoiceToEdit = editId
+    ? invoices.find(
+      (invoice: Record<string, any>) =>
+        String(invoice.id) === String(editId),
+    ) ?? null
+    : null;
+
+  return (
+    <DashboardLayout>
+      {editId && !invoiceToEdit ? (
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <FileText size={40} className="mb-4 text-[#B49A72]" />
+
+          <h2 className="font-serif text-2xl text-[#171916]">
+            Invoice not found
+          </h2>
+
+          <p className="mt-2 text-sm text-[#85877D]">
+            This invoice may have been deleted or is no longer available.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => navigate("/invoices")}
+            className="mt-6 rounded-xl bg-[#171916] px-5 py-3 text-sm text-white hover:bg-[#30342D]"
+          >
+            Back to invoices
+          </button>
+        </div>
+      ) : (
+        <InvoiceDesignerContent
+          key={editId || "new-invoice"}
+          clients={clients}
+          company={company}
+          addInvoice={addInvoice}
+          updateInvoice={updateInvoice}
+          invoiceToEdit={invoiceToEdit}
+          navigate={navigate}
+        />
+      )}
+    </DashboardLayout>
+  );
+}

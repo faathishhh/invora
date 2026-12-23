@@ -1,62 +1,50 @@
-# INVORA – Client & Invoice Management System
+# INVORA – Invoice Management System
 
-**INVORA** is a modern Client and Invoice Management System designed to help businesses manage their clients, create professional invoices, track payments, and monitor business activity through a clean dashboard.
+A modern, responsive invoice management application built with React, TypeScript, and Tailwind CSS. INVORA helps businesses manage clients, create professional invoices, track payments, and monitor financial performance through a clean and minimal dashboard.
 
 ## ✨ Features
 
-- **Dashboard** – Overview of clients, invoices, revenue, and business activity.
-- **Client Management** – Add, view, edit, and manage client information.
-- **Invoice Management** – Create, view, and manage invoices.
-- **Invoice Designer** – Design professional invoices with an editable Craft.js-based editor.
-- **Invoice Details** – Manage invoice dates, due dates, items, taxes, discounts, and totals.
-- **Payment Tracking** – Track invoice payment status and outstanding balances.
-- **Reports** – View business and invoice summaries.
-- **Company Settings** – Manage company information and invoice details.
-- **Authentication** – Login page and protected dashboard routes.
+- **Dashboard** – View business statistics, revenue summaries, and recent activity.
+- **Client Management** – Add, edit, and manage client information.
+- **Invoice Management** – Create, view, update, and manage invoices.
+- **Invoice Designer** – Design professional invoices with a customizable drag-and-drop editor.
+- **Payment Tracking** – Record payments, monitor outstanding balances, and view payment history.
+- **Reports** – Review financial summaries and invoice performance.
+- **Settings** – Manage company information, tax details, bank details, and payment terms.
+- **Responsive UI** – Clean interface designed for different screen sizes.
 
 ## 🛠️ Tech Stack
 
-- React.js
+- React
+- TypeScript
 - Vite
 - Tailwind CSS
 - React Router DOM
 - Craft.js
-- React Hot Toast
-- Lucide React
 - Recharts
-- Framer Motion
-- JavaScript
+- Lucide React
+- React Hot Toast
 
-## 📁 Project Structure
+## 🎨 Design
 
-```text
-INVORA/
-├── public/
-├── src/
-│   ├── components/
-│   ├── context/
-│   ├── layouts/
-│   ├── pages/
-│   ├── App.jsx
-│   └── main.jsx
-├── index.html
-├── package.json
-├── vite.config.js
-└── README.md
-```
+INVORA follows a minimal luxury design approach with a neutral color palette.
+
+- Primary: `#171916`
+- Background: `#F7F6F2`
+- Accent: `#B49A72`
 
 ## 🚀 Getting Started
 
 ### 1. Clone the repository
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone YOUR_GITHUB_REPOSITORY_URL
 ```
 
 ### 2. Navigate to the project
 
 ```bash
-cd INVORA
+cd invora
 ```
 
 ### 3. Install dependencies
@@ -71,24 +59,40 @@ npm install
 npm run dev
 ```
 
-Open the local URL provided by Vite in your browser.
+### 5. Build for production
+
+```bash
+npm run build
+```
+
+## 📁 Project Structure
+
+```text
+invora/
+├── public/
+├── src/
+│   ├── components/
+│   ├── context/
+│   ├── layouts/
+│   ├── pages/
+│   ├── App.tsx
+│   └── main.tsx
+├── index.html
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
+```
 
 ## 💾 Data Storage
 
-The current frontend version uses browser localStorage for storing application data, including clients, invoices, and company information.
+The application currently uses browser local storage for storing application data, including clients, invoices, and related information.
 
-A backend API integration is planned for a future development phase.
+## 👩‍💻 Developer
 
-## 🔐 Authentication
+**Fathima Sakira P T**
 
-The application includes a login page and protected routes. Current authentication is part of the frontend implementation and is not yet connected to a production backend authentication service.
+GitHub: [@faathishhh](https://github.com/faathishhh)
 
-## 🎨 Design
+---
 
-INVORA follows a minimal luxury dashboard design approach, featuring:
-
-- Ivory and charcoal color palette
-- Champagne gold accents
-- DM Sans and Playfair Display typography
-- Clean layouts and responsive interface
-- Professional invoice presentation
+Built with ❤️ using React and TypeScript.

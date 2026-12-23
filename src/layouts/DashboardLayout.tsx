@@ -1,12 +1,18 @@
-import { useState } from "react";
+
+import { useState, type ReactNode } from "react";
 import { Menu } from "lucide-react";
+
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 
-function DashboardLayout({ children }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+interface DashboardLayoutProps {
+  children: ReactNode;
+}
 
-  const closeSidebar = () => setSidebarOpen(false);
+function DashboardLayout({ children }: DashboardLayoutProps) {
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+
+  const closeSidebar = (): void => setSidebarOpen(false);
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#171916]">
@@ -25,10 +31,12 @@ function DashboardLayout({ children }) {
           </button>
         </div>
 
-        <Navbar onMenuClick={() => setSidebarOpen(true)} />
+        <Navbar />
 
         <main className="w-full min-w-0 px-4 pb-8 pt-20 sm:px-6 lg:px-10 lg:pt-8">
-          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1600px]">
+            {children}
+          </div>
         </main>
       </div>
     </div>

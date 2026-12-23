@@ -1,4 +1,5 @@
 
+import type { ReactNode } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { Toaster } from "react-hot-toast";
@@ -16,7 +17,7 @@ import Settings from "./pages/Settings";
 function App() {
   const { user } = useAuth();
 
-  const protectedPage = (page) =>
+  const protectedPage = (page: ReactNode): ReactNode =>
     user ? page : <Navigate to="/login" replace />;
 
   return (
@@ -42,7 +43,6 @@ function App() {
       />
 
       <Routes>
-        {/* HOME */}
         <Route
           path="/"
           element={
@@ -53,7 +53,6 @@ function App() {
           }
         />
 
-        {/* AUTHENTICATION */}
         <Route
           path="/login"
           element={
@@ -65,61 +64,29 @@ function App() {
           }
         />
 
-        {/* DASHBOARD */}
-        <Route
-          path="/dashboard"
-          element={protectedPage(<Dashboard />)}
-        />
+        <Route path="/dashboard" element={protectedPage(<Dashboard />)} />
+        <Route path="/clients" element={protectedPage(<Clients />)} />
+        <Route path="/invoices" element={protectedPage(<Invoices />)} />
 
-        {/* CLIENTS */}
-        <Route
-          path="/clients"
-          element={protectedPage(<Clients />)}
-        />
-
-        {/* INVOICES LIST */}
-        <Route
-          path="/invoices"
-          element={protectedPage(<Invoices />)}
-        />
-
-        {/* CRAFT.JS INVOICE DESIGNER */}
         <Route
           path="/invoices/designer"
           element={protectedPage(<InvoiceDesigner />)}
         />
 
-        {/* CREATE INVOICE — USE CRAFT.JS DESIGNER */}
         <Route
           path="/invoices/create"
           element={protectedPage(<InvoiceDesigner />)}
         />
 
-        {/* INVOICE PREVIEW */}
         <Route
           path="/invoices/:id"
           element={protectedPage(<InvoicePreview />)}
         />
 
-        {/* PAYMENTS */}
-        <Route
-          path="/payments"
-          element={protectedPage(<Payments />)}
-        />
+        <Route path="/payments" element={protectedPage(<Payments />)} />
+        <Route path="/reports" element={protectedPage(<Reports />)} />
+        <Route path="/settings" element={protectedPage(<Settings />)} />
 
-        {/* REPORTS */}
-        <Route
-          path="/reports"
-          element={protectedPage(<Reports />)}
-        />
-
-        {/* SETTINGS */}
-        <Route
-          path="/settings"
-          element={protectedPage(<Settings />)}
-        />
-
-        {/* FALLBACK */}
         <Route
           path="*"
           element={

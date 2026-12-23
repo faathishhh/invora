@@ -1,7 +1,17 @@
+
 import { useState } from "react";
+import type { FormEvent, ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  ArrowRight,
+  ShieldCheck,
+} from "lucide-react";
+
 import { useAuth } from "../context/AuthContext";
 
 function Login() {
@@ -14,7 +24,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
 
@@ -23,12 +33,16 @@ function Login() {
       return;
     }
 
-    const result = await login(email, password, rememberMe);
+    try {
+      const result = await login(email, password, rememberMe);
 
-    if (result.success) {
-      navigate("/dashboard");
-    } else {
-      setError(result.message);
+      if (result.success) {
+        navigate("/dashboard");
+      } else {
+        setError(result.message);
+      }
+    } catch {
+      setError("Unable to sign in. Please try again.");
     }
   };
 
@@ -55,14 +69,20 @@ function Login() {
             <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#B49A72]/70 bg-[#B49A72]/10">
               <span className="font-display text-2xl text-[#D7C6A4]">I</span>
             </div>
+
             <div>
-              <p className="text-sm font-semibold tracking-[0.35em] text-[#F7F6F2]">INVORA</p>
+              <p className="text-sm font-semibold tracking-[0.35em] text-[#F7F6F2]">
+                INVORA
+              </p>
               <p className="mt-1 text-[9px] uppercase tracking-[0.28em] text-[#A8A69D]">
                 Financial Workspace
               </p>
             </div>
           </div>
-          <p className="text-[10px] uppercase tracking-[0.28em] text-[#A8A69D]">Est. 2026</p>
+
+          <p className="text-[10px] uppercase tracking-[0.28em] text-[#A8A69D]">
+            Est. 2026
+          </p>
         </div>
 
         <motion.div
@@ -75,14 +95,16 @@ function Login() {
             <span className="h-px w-8 bg-[#B49A72]" />
             The art of business clarity
           </p>
+
           <h1 className="mt-8 font-display text-[88px] leading-[0.88] tracking-[-0.05em] text-[#F7F6F2] xl:text-[112px]">
             Manage
             <br />
             with <span className="italic text-[#C9B48E]">grace.</span>
           </h1>
+
           <p className="mt-10 max-w-md text-[15px] leading-8 text-[#D2CFC6]/72">
-            INVORA brings your clients, invoices, payments, and reports into one calm, beautifully
-            considered workspace.
+            INVORA brings your clients, invoices, payments, and reports into
+            one calm, beautifully considered workspace.
           </p>
 
           <div className="mt-14 grid max-w-md grid-cols-3 gap-8 border-t border-white/10 pt-8">
@@ -92,7 +114,9 @@ function Login() {
               { value: "03", label: "Insights" },
             ].map((item) => (
               <div key={item.label}>
-                <p className="font-display text-3xl text-[#C9B48E]">{item.value}</p>
+                <p className="font-display text-3xl text-[#C9B48E]">
+                  {item.value}
+                </p>
                 <p className="mt-2 text-[10px] uppercase tracking-[0.22em] text-[#A8A69D]">
                   {item.label}
                 </p>
@@ -127,7 +151,9 @@ function Login() {
               <span className="font-display text-2xl text-[#B49A72]">I</span>
             </div>
             <div>
-              <p className="text-sm font-semibold tracking-[0.35em] text-[#171916]">INVORA</p>
+              <p className="text-sm font-semibold tracking-[0.35em] text-[#171916]">
+                INVORA
+              </p>
               <p className="mt-1 text-[9px] uppercase tracking-[0.28em] text-[#77786F]">
                 Financial Workspace
               </p>
@@ -138,11 +164,14 @@ function Login() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#B49A72]">
               Welcome back
             </p>
+
             <h2 className="mt-4 font-display text-4xl tracking-[-0.03em] text-[#171916] sm:text-5xl">
               Sign in<span className="text-[#B49A72]">.</span>
             </h2>
+
             <p className="mt-4 max-w-sm text-sm leading-7 text-[#77786F]">
-              Access your workspace to manage clients, invoices, and payments with confidence.
+              Access your workspace to manage clients, invoices, and payments
+              with confidence.
             </p>
 
             <form onSubmit={handleSubmit} className="mt-10 space-y-6">
@@ -150,12 +179,15 @@ function Login() {
                 <label className="mb-2 block text-[11px] font-medium uppercase tracking-[0.18em] text-[#5F615A]">
                   Email address
                 </label>
+
                 <div className="flex items-center rounded-2xl border border-[#E4E1D8] bg-[#FCFCFA] px-4 transition focus-within:border-[#B49A72] focus-within:bg-white">
                   <Mail size={17} className="shrink-0 text-[#B49A72]" />
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                      setEmail(e.target.value)
+                    }
                     placeholder="name@company.com"
                     autoComplete="username"
                     className="h-13 w-full bg-transparent px-3 py-3.5 text-sm text-[#171916] outline-none placeholder:text-[#A8A7A0]"
@@ -167,23 +199,33 @@ function Login() {
                 <label className="mb-2 block text-[11px] font-medium uppercase tracking-[0.18em] text-[#5F615A]">
                   Password
                 </label>
+
                 <div className="flex items-center rounded-2xl border border-[#E4E1D8] bg-[#FCFCFA] px-4 transition focus-within:border-[#B49A72] focus-within:bg-white">
                   <Lock size={17} className="shrink-0 text-[#B49A72]" />
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                      setPassword(e.target.value)
+                    }
                     placeholder="Enter your password"
                     autoComplete="current-password"
                     className="h-13 w-full bg-transparent px-3 py-3.5 text-sm text-[#171916] outline-none placeholder:text-[#A8A7A0]"
                   />
+
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
                     className="rounded-md p-1 text-[#8A8A82] transition hover:text-[#171916]"
                   >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    {showPassword ? (
+                      <EyeOff size={18} />
+                    ) : (
+                      <Eye size={18} />
+                    )}
                   </button>
                 </div>
               </div>
@@ -193,7 +235,9 @@ function Login() {
                   <input
                     type="checkbox"
                     checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                      setRememberMe(e.target.checked)
+                    }
                     className="h-4 w-4 rounded border-[#D8D4C9] accent-[#B49A72]"
                   />
                   Remember me
@@ -202,7 +246,9 @@ function Login() {
                 <button
                   type="button"
                   onClick={() =>
-                    setError("Please contact your administrator to reset your password.")
+                    setError(
+                      "Please contact your administrator to reset your password.",
+                    )
                   }
                   className="text-[13px] font-medium text-[#B49A72] transition hover:text-[#8E744F]"
                 >
@@ -236,8 +282,10 @@ function Login() {
               <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#F5F1E9] text-[#B49A72]">
                 <ShieldCheck size={15} />
               </div>
+
               <p className="text-[12px] leading-6 text-[#7A7A72]">
-                Your workspace is protected. Sign in to continue managing your business with INVORA.
+                Your workspace is protected. Sign in to continue managing your
+                business with INVORA.
               </p>
             </div>
           </div>
