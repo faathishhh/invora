@@ -15,16 +15,15 @@ A modern, responsive invoice management application built with React, TypeScript
 
 ## 🛠️ Tech Stack
 
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- React Router DOM
-- Craft.js
-- Recharts
-- Lucide React
-- React Hot Toast
-
+- **Frontend:** React, TypeScript, Vite
+- **Styling:** Tailwind CSS, shadcn/ui
+- **Form Management:** React Hook Form
+- **Data Fetching & State Management:** TanStack Query
+- **Routing:** React Router DOM
+- **Invoice Designer:** Craft.js
+- **Charts & Analytics:** Recharts
+- **Icons:** Lucide React
+- **Notifications:** React Hot Toast
 ## 🎨 Design
 
 INVORA follows a minimal luxury design approach with a neutral color palette.
