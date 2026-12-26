@@ -155,6 +155,18 @@ interface InvoiceBlockProps {
   align?: "left" | "center" | "right";
   bold?: boolean;
   padding?: number;
+
+  showBrandBottomLine?: boolean;
+  showDetailsTopLine?: boolean;
+  showDetailsBottomLine?: boolean;
+  showTableHeaderTopLine?: boolean;
+  showTableHeaderBottomLine?: boolean;
+  showTableRowLines?: boolean;
+  showTotalsTopLine?: boolean;
+  showGrandTotalLine?: boolean;
+  showPaymentTopLine?: boolean;
+  showDividerLine?: boolean;
+  showSignatureLine?: boolean;
 }
 
 interface ReadOnlyInvoiceBlockProps extends InvoiceBlockProps {
@@ -162,10 +174,11 @@ interface ReadOnlyInvoiceBlockProps extends InvoiceBlockProps {
 }
 
 interface EditorToolbarProps {
-  onSave: () => void;
+  onSave: (serializedLayout: string) => void;
   saving: boolean;
   isEditing: boolean;
 }
+
 
 interface InvoiceDesignerContentProps {
   clients: Record<string, any>[];
@@ -267,6 +280,19 @@ const smallInputClass =
 /* ========================================
    RECORDED PAYMENTS SECTION
 ======================================== */
+const formatPaymentDate = (value?: string): string => {
+  if (!value) return "—";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
 
 function RecordedPaymentsSection() {
   const { draft } = useInvoiceDraft();
@@ -321,31 +347,47 @@ function RecordedPaymentsSection() {
             </thead>
 
             <tbody>
-              {payments.map((payment, index) => (
-                <tr
-                  key={payment.id || index}
-                  className="border-b border-[#EEECE6]"
-                >
-                  <td className="py-3 pr-2 text-[#66685F]">
-                    {payment.date || "—"}
-                  </td>
+              {payments.map((payment, index) => {
+                const paymentData = payment as InvoicePayment & {
+                  paymentDate?: string;
+                  payment_date?: string;
+                  paymentMethod?: string;
+                  payment_method?: string;
+                };
 
-                  <td className="px-2 py-3 text-[#66685F]">
-                    {payment.method || "—"}
-                  </td>
+                return (
+                  <tr
+                    key={payment.id || index}
+                    className="border-b border-[#EEECE6]"
+                  >
+                    <td className="py-3 pr-2 text-[#66685F]">
+                      {formatPaymentDate(
+                        paymentData.paymentDate ||
+                        paymentData.payment_date ||
+                        payment.date
+                      )}
+                    </td>
 
-                  <td className="max-w-[150px] truncate px-2 py-3 text-[#66685F]">
-                    {payment.transactionId ||
-                      payment.reference ||
-                      payment.transactionReference ||
-                      "—"}
-                  </td>
+                    <td className="px-2 py-3 text-[#66685F]">
+                      {paymentData.paymentMethod ||
+                        paymentData.payment_method ||
+                        payment.method ||
+                        "—"}
+                    </td>
 
-                  <td className="py-3 pl-2 text-right font-medium text-[#171916]">
-                    {formatCurrency(payment.amount)}
-                  </td>
-                </tr>
-              ))}
+                    <td className="max-w-[150px] truncate px-2 py-3 text-[#66685F]">
+                      {payment.transactionId ||
+                        payment.reference ||
+                        payment.transactionReference ||
+                        "—"}
+                    </td>
+
+                    <td className="py-3 pl-2 text-right font-medium text-[#171916]">
+                      {formatCurrency(payment.amount)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -476,6 +518,7 @@ function ResponsiveInvoicePreview({
         >
           <div
             ref={contentRef}
+            data-invoice-pdf-content={readOnly ? "true" : undefined}
             style={{
               width: `${A4_WIDTH}px`,
               minHeight: `${A4_HEIGHT}px`,
@@ -555,6 +598,17 @@ function ReadOnlyInvoiceBlock({
   align = "left",
   bold = false,
   padding = 12,
+  showBrandBottomLine = true,
+  showDetailsTopLine = true,
+  showDetailsBottomLine = true,
+  showTableHeaderTopLine = true,
+  showTableHeaderBottomLine = true,
+  showTableRowLines = true,
+  showTotalsTopLine = true,
+  showGrandTotalLine = true,
+  showPaymentTopLine = true,
+  showDividerLine = true,
+  showSignatureLine = true,
 }: ReadOnlyInvoiceBlockProps) {
   const { draft } = useInvoiceDraft();
 
@@ -581,7 +635,10 @@ function ReadOnlyInvoiceBlock({
   return (
     <div style={wrapperStyle}>
       {kind === "brand" && (
-        <div className="flex items-center justify-between gap-4 border-b border-[#B49A72]/50 pb-5">
+        <div
+          className={`flex items-center justify-between gap-4 pb-5 ${showBrandBottomLine ? "border-b border-[#B49A72]/50" : ""
+            }`}
+        >
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden border border-[#B49A72]/30 bg-[#171916]">
               {company.logo ? (
@@ -651,7 +708,11 @@ function ReadOnlyInvoiceBlock({
       )}
 
       {kind === "details" && (
-        <div className="grid grid-cols-2 gap-8 border-y border-[#E8E5DE] py-6">
+        <div
+          className={`grid grid-cols-2 gap-8 py-6 ${showDetailsTopLine ? "border-t border-[#E8E5DE]" : ""
+            } ${showDetailsBottomLine ? "border-b border-[#E8E5DE]" : ""
+            }`}
+        >
           <div className="min-w-0">
             <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
               Bill to
@@ -695,7 +756,11 @@ function ReadOnlyInvoiceBlock({
       {kind === "table" && (
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="border-y border-[#171916] text-[9px] uppercase tracking-[0.12em] text-[#85877D]">
+            <tr
+              className={`text-[9px] uppercase tracking-[0.12em] text-[#85877D] ${showTableHeaderTopLine ? "border-t border-[#171916]" : ""
+                } ${showTableHeaderBottomLine ? "border-b border-[#171916]" : ""
+                }`}
+            >
               <th className="py-4 pr-2 text-left font-medium">Description</th>
               <th className="w-[65px] px-1 py-4 text-right font-medium">Qty</th>
               <th className="w-[100px] px-1 py-4 text-right font-medium">
@@ -711,7 +776,7 @@ function ReadOnlyInvoiceBlock({
             {items.map((item, index) => (
               <tr
                 key={item.id || index}
-                className="border-b border-[#EEECE6]"
+                className={showTableRowLines ? "border-b border-[#EEECE6]" : ""}
               >
                 <td className="py-3 pr-2">
                   <p>{item.description || "—"}</p>
@@ -740,7 +805,10 @@ function ReadOnlyInvoiceBlock({
       )}
 
       {kind === "totals" && (
-        <div className="ml-auto max-w-[290px] space-y-3 border-t border-[#E8E5DE] pt-5 text-xs">
+        <div
+          className={`ml-auto max-w-[290px] space-y-3 pt-5 text-xs ${showTotalsTopLine ? "border-t border-[#E8E5DE]" : ""
+            }`}
+        >
           <div className="flex justify-between">
             <span className="text-[#85877D]">Subtotal</span>
             <span>{formatCurrency(totals.subtotal)}</span>
@@ -756,8 +824,10 @@ function ReadOnlyInvoiceBlock({
             <span>{formatCurrency(totals.taxAmount)}</span>
           </div>
 
-          <div className="mt-3 flex items-center justify-between border-t border-[#171916] pt-4">
-            <span className="font-serif text-lg">Total</span>
+          <div
+            className={`mt-3 flex items-center justify-between pt-4 ${showGrandTotalLine ? "border-t border-[#171916]" : ""
+              }`}
+          >
             <span className="font-serif text-xl">
               {formatCurrency(totals.grandTotal)}
             </span>
@@ -787,7 +857,10 @@ function ReadOnlyInvoiceBlock({
       )}
 
       {kind === "divider" && (
-        <div className="my-2 border-t border-[#B49A72]" />
+        <div
+          className={`my-2 ${showDividerLine ? "border-t border-[#B49A72]" : ""
+            }`}
+        />
       )}
 
       {kind === "signature" && (
@@ -856,14 +929,29 @@ function InvoiceBlock({
   align = "left",
   bold = false,
   padding = 12,
+  showBrandBottomLine = true,
+  showDetailsTopLine = true,
+  showDetailsBottomLine = true,
+  showTableHeaderTopLine = true,
+  showTableHeaderBottomLine = true,
+  showTableRowLines = true,
+  showTotalsTopLine = true,
+  showGrandTotalLine = true,
+  showPaymentTopLine = true,
+  showDividerLine = true,
+  showSignatureLine = true,
 }: InvoiceBlockProps) {
   const {
     connectors: { connect, drag },
     actions,
     isActive,
+    id,
   } = useNode((node) => ({
     isActive: node.events.selected,
+    id: node.id,
   }));
+
+  const { actions: editorActions } = useEditor();
 
   const draftContext = useInvoiceDraft();
 
@@ -879,10 +967,20 @@ function InvoiceBlock({
         align={align}
         bold={bold}
         padding={padding}
+        showBrandBottomLine={showBrandBottomLine}
+        showDetailsTopLine={showDetailsTopLine}
+        showDetailsBottomLine={showDetailsBottomLine}
+        showTableHeaderTopLine={showTableHeaderTopLine}
+        showTableHeaderBottomLine={showTableHeaderBottomLine}
+        showTableRowLines={showTableRowLines}
+        showTotalsTopLine={showTotalsTopLine}
+        showGrandTotalLine={showGrandTotalLine}
+        showPaymentTopLine={showPaymentTopLine}
+        showDividerLine={showDividerLine}
+        showSignatureLine={showSignatureLine}
       />
     );
   }
-
   const { draft, setDraft, clients, updateItem, addItem, removeItem } =
     draftContext;
 
@@ -956,13 +1054,28 @@ function InvoiceBlock({
       }}
       style={wrapperStyle}
       className={`group relative border transition ${isActive
-          ? "border-[#B49A72] ring-2 ring-[#B49A72]/20"
-          : "border-transparent hover:border-dashed hover:border-[#B49A72]/60"
+        ? "border-[#B49A72] ring-2 ring-[#B49A72]/20"
+        : "border-transparent hover:border-dashed hover:border-[#B49A72]/60"
         }`}
     >
       <div className="pointer-events-none absolute -left-7 top-2 opacity-0 transition group-hover:opacity-100">
         <GripVertical size={16} className="text-[#B49A72]" />
       </div>
+      {isActive && (
+        <button
+          type="button"
+          title="Delete this block"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            editorActions.delete(id);
+            toast.success("Invoice block deleted");
+          }}
+          className="absolute -right-2 -top-3 z-50 flex h-8 w-8 items-center justify-center rounded-full border border-red-200 bg-white text-red-500 shadow-md transition hover:bg-red-500 hover:text-white"
+        >
+          <Trash2 size={15} />
+        </button>
+      )}
 
       {kind === "brand" && (
         <div className="flex items-center justify-between gap-4 border-b border-[#B49A72]/50 pb-5">
@@ -1112,7 +1225,11 @@ function InvoiceBlock({
       )}
 
       {kind === "details" && (
-        <div className="grid grid-cols-2 gap-8 border-y border-[#E8E5DE] py-6">
+        <div
+          className={`grid grid-cols-2 gap-8 py-6 ${showDetailsTopLine ? "border-t border-[#E8E5DE]" : ""
+            } ${showDetailsBottomLine ? "border-b border-[#E8E5DE]" : ""
+            }`}
+        >
           <div className="min-w-0">
             <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
               Bill to
@@ -1232,7 +1349,11 @@ function InvoiceBlock({
         <div>
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-y border-[#171916] text-[9px] uppercase tracking-[0.12em] text-[#85877D]">
+              <tr
+                className={`text-[9px] uppercase tracking-[0.12em] text-[#85877D] ${showTableHeaderTopLine ? "border-t border-[#171916]" : ""
+                  } ${showTableHeaderBottomLine ? "border-b border-[#171916]" : ""
+                  }`}
+              >
                 <th className="py-4 pr-2 font-medium">Description</th>
 
                 <th className="w-[65px] px-1 py-4 text-right font-medium">
@@ -1253,7 +1374,10 @@ function InvoiceBlock({
 
             <tbody>
               {draft.items.map((item) => (
-                <tr key={item.id} className="border-b border-[#EEECE6]">
+                <tr
+                  key={item.id}
+                  className={showTableRowLines ? "border-b border-[#EEECE6]" : ""}
+                >
                   <td className="py-3 pr-2">
                     <input
                       value={item.description}
@@ -1354,7 +1478,10 @@ function InvoiceBlock({
       )}
 
       {kind === "totals" && (
-        <div className="ml-auto max-w-[290px] space-y-3 border-t border-[#E8E5DE] pt-5 text-xs">
+        <div
+          className={`ml-auto max-w-[290px] space-y-3 pt-5 text-xs ${showTotalsTopLine ? "border-t border-[#E8E5DE]" : ""
+            }`}
+        >
           <div className="flex justify-between">
             <span className="text-[#85877D]">Subtotal</span>
             <span>{formatCurrency(totals.subtotal)}</span>
@@ -1404,7 +1531,10 @@ function InvoiceBlock({
             <span>{formatCurrency(totals.taxAmount)}</span>
           </div>
 
-          <div className="mt-3 flex items-center justify-between border-t border-[#171916] pt-4">
+          <div
+            className={`mt-3 flex items-center justify-between pt-4 ${showGrandTotalLine ? "border-t border-[#171916]" : ""
+              }`}
+          >
             <span className="font-serif text-lg">Total</span>
             <span className="font-serif text-xl">
               {formatCurrency(totals.grandTotal)}
@@ -1414,7 +1544,10 @@ function InvoiceBlock({
       )}
 
       {kind === "payment" && (
-        <div className="border-t border-[#E8E5DE] pt-5">
+        <div
+          className={`pt-5 ${showPaymentTopLine ? "border-t border-[#E8E5DE]" : ""
+            }`}
+        >
           <p className="mb-3 text-[9px] uppercase tracking-[0.25em] text-[#B49A72]">
             Payment information
           </p>
@@ -1458,12 +1591,18 @@ function InvoiceBlock({
       )}
 
       {kind === "divider" && (
-        <div className="my-2 border-t border-[#B49A72]" />
+        <div
+          className={`my-2 ${showDividerLine ? "border-t border-[#B49A72]" : ""
+            }`}
+        />
       )}
 
       {kind === "signature" && (
         <div className="mt-10 flex justify-end">
-          <div className="w-48 border-t border-[#B49A72] pt-3 text-center">
+          <div
+            className={`w-48 pt-3 text-center ${showSignatureLine ? "border-t border-[#B49A72]" : ""
+              }`}
+          >
             <p className="font-serif text-sm">Authorized Signature</p>
 
             <p className="mt-1 text-[9px] uppercase tracking-widest text-[#99998F]">
@@ -1547,13 +1686,52 @@ function SettingsPanel() {
     });
   };
 
+  const lineOptions: Record<
+    string,
+    { key: string; label: string }[]
+  > = {
+    brand: [
+      { key: "showBrandBottomLine", label: "Brand header bottom line" },
+    ],
+    details: [
+      { key: "showDetailsTopLine", label: "Details top line" },
+      { key: "showDetailsBottomLine", label: "Details bottom line" },
+    ],
+    table: [
+      { key: "showTableHeaderTopLine", label: "Table header top line" },
+      {
+        key: "showTableHeaderBottomLine",
+        label: "Table header bottom line",
+      },
+      { key: "showTableRowLines", label: "Item row lines" },
+    ],
+    totals: [
+      { key: "showTotalsTopLine", label: "Totals top line" },
+      { key: "showGrandTotalLine", label: "Grand total line" },
+    ],
+    payment: [
+      { key: "showPaymentTopLine", label: "Payment section top line" },
+    ],
+    divider: [
+      { key: "showDividerLine", label: "Gold divider line" },
+    ],
+    signature: [
+      { key: "showSignatureLine", label: "Signature underline" },
+    ],
+  };
+
+  const currentLineOptions =
+    lineOptions[selectedProps?.kind] || [];
+
   return (
     <aside className="rounded-2xl border border-[#171916]/10 bg-white p-5">
       <p className="text-[10px] uppercase tracking-[0.25em] text-[#B49A72]">
         Properties
       </p>
 
-      <h3 className="mt-2 font-serif text-2xl text-[#171916]">Customize</h3>
+      <h3 className="mt-2 font-serif text-2xl text-[#171916]">
+        Customize
+      </h3>
 
       {!selectedProps ? (
         <p className="mt-5 text-sm leading-6 text-[#85877D]">
@@ -1587,7 +1765,9 @@ function SettingsPanel() {
               min="9"
               max="60"
               value={selectedProps.fontSize ?? 14}
-              onChange={(e) => updateProp("fontSize", Number(e.target.value))}
+              onChange={(e) =>
+                updateProp("fontSize", Number(e.target.value))
+              }
               className="w-full accent-[#B49A72]"
             />
           </div>
@@ -1627,8 +1807,8 @@ function SettingsPanel() {
                   type="button"
                   onClick={() => updateProp("align", value)}
                   className={`flex justify-center rounded-lg border p-3 ${selectedProps.align === value
-                      ? "border-[#B49A72] bg-[#B49A72]/10"
-                      : "border-[#171916]/10"
+                    ? "border-[#B49A72] bg-[#B49A72]/10"
+                    : "border-[#171916]/10"
                     }`}
                 >
                   <Icon size={16} />
@@ -1647,7 +1827,9 @@ function SettingsPanel() {
               min="0"
               max="50"
               value={selectedProps.padding ?? 12}
-              onChange={(e) => updateProp("padding", Number(e.target.value))}
+              onChange={(e) =>
+                updateProp("padding", Number(e.target.value))
+              }
               className="w-full accent-[#B49A72]"
             />
           </div>
@@ -1661,6 +1843,37 @@ function SettingsPanel() {
             />
             Bold text
           </label>
+
+          {currentLineOptions.length > 0 && (
+            <div className="border-t border-[#E9E7E0] pt-5">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#B49A72]">
+                Design lines
+              </p>
+
+              <p className="mt-1 text-xs leading-5 text-[#85877D]">
+                Show or hide decorative lines in this section.
+              </p>
+
+              <div className="mt-4 space-y-3">
+                {currentLineOptions.map(({ key, label }) => (
+                  <label
+                    key={key}
+                    className="flex cursor-pointer items-center gap-3 text-sm text-[#66685F]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedProps[key] !== false}
+                      onChange={(e) =>
+                        updateProp(key, e.target.checked)
+                      }
+                      className="h-4 w-4 accent-[#B49A72]"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
 
           <button
             type="button"
@@ -1774,6 +1987,12 @@ function EditorToolbar({
     }
   };
 
+  const handleSaveInvoice = (): void => {
+    onSave(query.serialize());
+  };
+
+
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#171916]/10 bg-white p-4">
       <div>
@@ -1815,7 +2034,7 @@ function EditorToolbar({
 
         <button
           type="button"
-          onClick={onSave}
+          onClick={handleSaveInvoice}
           disabled={saving}
           className="flex items-center gap-2 rounded-lg bg-[#171916] px-4 py-2.5 text-sm text-white hover:bg-[#34362F] disabled:opacity-50"
         >
@@ -1988,8 +2207,9 @@ function InvoiceDesignerContent({
   /* ========================================
      SAVE INVOICE TO DJANGO API
   ======================================== */
-
-  const saveInvoice = async (): Promise<void> => {
+  const saveInvoice = async (
+    serializedLayout: string,
+  ): Promise<void> => {
     if (saving) return;
 
     if (!selectedClient) {
@@ -2092,17 +2312,7 @@ function InvoiceDesignerContent({
         status = "Overdue";
       }
 
-      let currentLayout = savedDesign;
-
-      try {
-        const serializedLayout = localStorage.getItem(TEMPLATE_KEY);
-
-        if (serializedLayout) {
-          currentLayout = serializedLayout;
-        }
-      } catch {
-        // Keep the existing invoice layout.
-      }
+      const currentLayout = serializedLayout || savedDesign;
 
       const invoiceData: Record<string, any> = {
         invoiceType: invoiceToEdit?.invoiceType || "Standard",

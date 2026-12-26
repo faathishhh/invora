@@ -4,15 +4,22 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
+const isPublicTunnel =
+  window.location.hostname === "jp4bmfcf-5173.inc1.devtunnels.ms";
+
+const API_BASE_URL = isPublicTunnel
+  ? "https://jp4bmfcf-8000.inc1.devtunnels.ms/api/"
+  : "http://127.0.0.1:8000/api/";
+
 const api = axios.create({
-  baseURL: "http://127.0.0.1:8000/api/",
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
 const refreshApi = axios.create({
-  baseURL: "http://127.0.0.1:8000/api/",
+  baseURL: API_BASE_URL,
 });
 
 interface RefreshResponse {
@@ -39,7 +46,6 @@ const saveAccessToken = (access: string) => {
   }
 };
 
-// Attach access token to outgoing requests
 api.interceptors.request.use((config) => {
   const accessToken = getAccessToken();
 
@@ -50,7 +56,6 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Refresh expired access tokens
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {

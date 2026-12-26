@@ -3,6 +3,8 @@ import { useMemo, useState, type FormEvent, type ChangeEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import type { LucideIcon } from "lucide-react";
+import html2canvas from "html2canvas-pro";
+import { jsPDF } from "jspdf";
 
 import {
   ArrowLeft,
@@ -15,55 +17,12 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
-import { useData } from "../context/DataContext";
 import { InvoicePreviewLayout } from "./InvoiceDesigner";
 
-interface InvoiceItem {
-  id?: string;
-  name?: string;
-  description?: string;
-  quantity?: number | string;
-  rate?: number | string;
-  amount?: number | string;
-  [key: string]: unknown;
-}
+import { useInvoices } from "../features/invoices/hooks/useInvoices";
+import { useCreatePayment } from "../features/payments/hooks/usePayments";
 
-interface InvoicePayment {
-  id: string;
-  amount: number;
-  method: string;
-  reference: string;
-  transactionId: string;
-  note: string;
-  date: string;
-  createdAt: string;
-}
-
-interface PreviewInvoice {
-  id: string;
-  status?: string;
-  subtotal?: number | string;
-  taxAmount?: number | string;
-  discountAmount?: number | string;
-  grandTotal?: number | string;
-  total?: number | string;
-  amount?: number | string;
-  amountPaid?: number | string;
-  paidAmount?: number | string;
-  balance?: number | string;
-  items?: InvoiceItem[];
-  payments?: InvoicePayment[];
-  [key: string]: unknown;
-}
-
-interface InvoiceTotals {
-  subtotal: number;
-  taxAmount: number;
-  discountAmount: number;
-  total: number;
-  amountPaid: number;
-  balance: number;
-}
+import type { Invoice } from "../features/invoices/types/invoice.types";
 
 const money = (value: number | string | null | undefined): string =>
   new Intl.NumberFormat("en-IN", {
@@ -98,13 +57,29 @@ const getLocalDate = (): string => {
   ].join("-");
 };
 
+interface InvoiceTotals {
+  subtotal: number;
+  taxAmount: number;
+  discountAmount: number;
+  total: number;
+  amountPaid: number;
+  balance: number;
+}
+
 export default function InvoicePreview() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const { invoices = [], updateInvoice } = useData();
+  // Fetch invoices from Django through React Query.
+  const {
+    data: invoices = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useInvoices();
 
-  const typedInvoices = invoices as PreviewInvoice[];
+  // Record payments through the Django payment API.
+  const createPaymentMutation = useCreatePayment();
 
   const [showPayment, setShowPayment] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -112,11 +87,16 @@ export default function InvoicePreview() {
   const [paymentReference, setPaymentReference] = useState("");
   const [paymentDate, setPaymentDate] = useState<string>(getLocalDate);
 
+  const [savingPayment, setSavingPayment] = useState(false);
+
+  const typedInvoices = invoices as Invoice[];
+
+  // Find invoice using its formatted invoice number.
   const invoice = typedInvoices.find(
     (item) => String(item.id) === String(id)
   );
 
-  const payments: InvoicePayment[] = Array.isArray(invoice?.payments)
+  const payments = Array.isArray(invoice?.payments)
     ? invoice.payments
     : [];
 
@@ -135,7 +115,7 @@ export default function InvoicePreview() {
     const subtotal =
       Number(invoice.subtotal) ||
       (invoice.items || []).reduce(
-        (sum: number, item: InvoiceItem) =>
+        (sum, item) =>
           sum +
           Number(item.quantity || 0) * Number(item.rate || 0),
         0
@@ -145,17 +125,17 @@ export default function InvoicePreview() {
     const discountAmount = Number(invoice.discountAmount) || 0;
 
     const total =
-      Number(invoice.grandTotal ?? invoice.total ?? invoice.amount) ||
+      Number(invoice.grandTotal ?? invoice.total) ||
       subtotal - discountAmount + taxAmount;
 
     const paymentsTotal = payments.reduce(
-      (sum: number, payment: InvoicePayment) =>
+      (sum, payment) =>
         sum + Number(payment.amount || 0),
       0
     );
 
     const amountPaid = Number(
-      invoice.amountPaid ?? invoice.paidAmount ?? paymentsTotal
+      invoice.amountPaid ?? paymentsTotal
     );
 
     const balance = Math.max(0, total - amountPaid);
@@ -170,6 +150,50 @@ export default function InvoicePreview() {
     };
   }, [invoice, payments]);
 
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <DashboardLayout>
+        <div className="flex min-h-[60vh] flex-col items-center justify-center">
+          <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#B49A72]/20 border-t-[#B49A72]" />
+
+          <p className="mt-4 text-sm text-[#85877D]">
+            Loading invoice details...
+          </p>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  // API error state
+  if (isError) {
+    return (
+      <DashboardLayout>
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <FileText size={42} className="mb-4 text-red-400" />
+
+          <h2 className="font-serif text-2xl text-[#171916]">
+            Could not load invoice
+          </h2>
+
+          <p className="mt-2 max-w-md text-sm text-gray-500">
+            Please check your connection and try again.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="mt-6 rounded-xl bg-[#171916] px-5 py-3 text-white"
+          >
+            Try again
+          </button>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  // Invoice not found
   if (!invoice) {
     return (
       <DashboardLayout>
@@ -181,10 +205,11 @@ export default function InvoicePreview() {
           </h2>
 
           <p className="mt-2 text-sm text-gray-500">
-            This invoice may have been deleted.
+            This invoice may have been deleted or is no longer available.
           </p>
 
           <button
+            type="button"
             onClick={() => navigate("/invoices")}
             className="mt-6 rounded-xl bg-[#171916] px-5 py-3 text-white"
           >
@@ -206,7 +231,10 @@ export default function InvoicePreview() {
             ? "Partially Paid"
             : invoice.status || "Pending";
 
-  const recordPayment = (event: FormEvent<HTMLFormElement>): void => {
+  // Save payment through Django.
+  const recordPayment = async (
+    event: FormEvent<HTMLFormElement>
+  ): Promise<void> => {
     event.preventDefault();
 
     const amount = Number(paymentAmount);
@@ -226,33 +254,32 @@ export default function InvoicePreview() {
       return;
     }
 
-    const reference = paymentReference.trim();
+    if (!invoice.backendId || invoice.backendId <= 0) {
+      toast.error("Invoice database ID is missing. Please refresh.");
+      return;
+    }
 
-    const newPayment: InvoicePayment = {
-      id: `PAY-${Date.now()}`,
-      amount,
-      method: paymentMethod,
-      reference,
-      transactionId: reference,
-      note: "",
-      date: paymentDate,
-      createdAt: new Date().toISOString(),
-    };
+    if (!paymentDate) {
+      toast.error("Select the payment date.");
+      return;
+    }
 
-    const updatedPayments = [...payments, newPayment];
-
-    const updatedAmountPaid = totals.amountPaid + amount;
-    const updatedBalance = Math.max(0, totals.total - updatedAmountPaid);
-
-    const updatedStatus =
-      updatedBalance <= 0 ? "Paid" : "Partially Paid";
+    setSavingPayment(true);
 
     try {
-      updateInvoice(invoice.id, {
-        payments: updatedPayments,
-        amountPaid: updatedAmountPaid,
-        balance: updatedBalance,
-        status: updatedStatus,
+      await createPaymentMutation.mutateAsync({
+        // Numeric PostgreSQL invoice ID, not invoice number.
+        invoice: Number(invoice.backendId),
+
+        amount,
+
+        payment_date: paymentDate,
+
+        payment_method: paymentMethod,
+
+        reference: paymentReference.trim(),
+
+        notes: "",
       });
 
       toast.success("Payment recorded successfully!");
@@ -262,9 +289,25 @@ export default function InvoicePreview() {
       setPaymentReference("");
       setPaymentMethod("Bank Transfer");
       setPaymentDate(getLocalDate());
-    } catch (error: unknown) {
+
+      // Refresh invoice details from Django.
+      await refetch();
+    } catch (error: any) {
       console.error("Payment recording error:", error);
-      toast.error("Could not record payment.");
+
+      const serverErrors = error?.response?.data;
+
+      const errorMessage =
+        serverErrors?.detail ||
+        serverErrors?.message ||
+        serverErrors?.amount?.[0] ||
+        serverErrors?.invoice?.[0] ||
+        error?.message ||
+        "Could not record payment.";
+
+      toast.error(String(errorMessage));
+    } finally {
+      setSavingPayment(false);
     }
   };
 
@@ -296,13 +339,139 @@ export default function InvoicePreview() {
     setPaymentReference(event.target.value);
   };
 
+
+
+  const handleDownloadPDF = async (): Promise<void> => {
+    const invoiceElement = document.querySelector<HTMLElement>(
+      '[data-invoice-pdf-content="true"]'
+    );
+
+    if (!invoiceElement) {
+      toast.error("Invoice preview is not ready. Please try again.");
+      return;
+    }
+
+    try {
+      toast.loading("Preparing your invoice PDF...", {
+        id: "invoice-pdf",
+      });
+
+      // Wait for fonts to finish loading.
+      await document.fonts.ready;
+
+      // Capture the actual A4 invoice design.
+      const canvas = await html2canvas(invoiceElement, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        scrollX: 0,
+        scrollY: 0,
+      });
+
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+      });
+
+      const pageWidth = 210;
+      const pageHeight = 297;
+
+      // Calculate how many canvas pixels fit on one A4 page.
+      const pagePixelHeight =
+        (canvas.width * pageHeight) / pageWidth;
+
+      let sourceY = 0;
+      let pageNumber = 0;
+
+      while (sourceY < canvas.height) {
+        const remainingHeight = canvas.height - sourceY;
+
+        const sourceHeight = Math.min(
+          pagePixelHeight,
+          remainingHeight
+        );
+
+        const pageCanvas = document.createElement("canvas");
+
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = Math.ceil(sourceHeight);
+
+        const context = pageCanvas.getContext("2d");
+
+        if (!context) {
+          throw new Error("Could not prepare invoice PDF.");
+        }
+
+        context.fillStyle = "#ffffff";
+        context.fillRect(
+          0,
+          0,
+          pageCanvas.width,
+          pageCanvas.height
+        );
+
+        context.drawImage(
+          canvas,
+          0,
+          sourceY,
+          canvas.width,
+          sourceHeight,
+          0,
+          0,
+          canvas.width,
+          sourceHeight
+        );
+
+        const imageData = pageCanvas.toDataURL(
+          "image/jpeg",
+          0.95
+        );
+
+        const renderedHeight =
+          (sourceHeight * pageWidth) / canvas.width;
+
+        if (pageNumber > 0) {
+          pdf.addPage();
+        }
+
+        pdf.addImage(
+          imageData,
+          "JPEG",
+          0,
+          0,
+          pageWidth,
+          renderedHeight
+        );
+
+        sourceY += sourceHeight;
+        pageNumber++;
+      }
+
+      pdf.save(`${invoice.invoiceNumber || invoice.id}.pdf`);
+
+      toast.success("Your designed invoice PDF is ready!", {
+        id: "invoice-pdf",
+      });
+    } catch (error) {
+      console.error("PDF generation error:", error);
+
+      toast.error("Could not generate invoice PDF.", {
+        id: "invoice-pdf",
+      });
+    }
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6 pb-10">
+
         {/* PAGE HEADER */}
         <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => navigate("/invoices")}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e8e5df] bg-white hover:bg-[#f7f5f0]"
             >
@@ -322,6 +491,7 @@ export default function InvoicePreview() {
 
           <div className="flex flex-wrap gap-2">
             <button
+              type="button"
               onClick={() => setShowPayment(true)}
               disabled={
                 totals.balance <= 0 ||
@@ -334,11 +504,12 @@ export default function InvoicePreview() {
             </button>
 
             <button
-              onClick={handlePrint}
+              type="button"
+              onClick={handleDownloadPDF}
               className="flex items-center gap-2 rounded-xl border border-[#dedbd4] bg-white px-4 py-2.5 text-sm hover:bg-[#f7f5f0]"
             >
-              <Printer size={16} />
-              Print / PDF
+              <FileText size={16} />
+              Download PDF
             </button>
           </div>
         </div>
@@ -367,7 +538,9 @@ export default function InvoicePreview() {
         {/* STATUS */}
         <div className="flex items-center justify-between rounded-xl border border-[#ebe8e1] bg-white px-5 py-4 print:hidden">
           <div>
-            <p className="text-xs text-gray-400">Current status</p>
+            <p className="text-xs text-gray-400">
+              Current status
+            </p>
 
             <p className="mt-1 text-sm font-medium text-[#171916]">
               {status}
@@ -376,12 +549,12 @@ export default function InvoicePreview() {
 
           <span
             className={`rounded-full px-4 py-2 text-xs font-medium ${status === "Paid"
-                ? "bg-green-50 text-green-700"
-                : status === "Partially Paid"
-                  ? "bg-amber-50 text-amber-700"
-                  : status === "Overdue"
-                    ? "bg-red-50 text-red-700"
-                    : "bg-gray-100 text-gray-600"
+              ? "bg-green-50 text-green-700"
+              : status === "Partially Paid"
+                ? "bg-amber-50 text-amber-700"
+                : status === "Overdue"
+                  ? "bg-red-50 text-red-700"
+                  : "bg-gray-100 text-gray-600"
               }`}
           >
             {status}
@@ -393,10 +566,79 @@ export default function InvoicePreview() {
           <InvoicePreviewLayout invoice={invoice} />
         </div>
 
+
+        {/* PAYMENT HISTORY */}
+        <div className="rounded-2xl border border-[#ebe8e1] bg-white p-5">
+          <div className="mb-5">
+            <h2 className="font-serif text-xl text-[#171916]">
+              Payment History
+            </h2>
+            <p className="mt-1 text-sm text-gray-400">
+              All payments received for this invoice.
+            </p>
+          </div>
+
+          {payments.length === 0 ? (
+            <p className="py-6 text-center text-sm text-gray-400">
+              No payments recorded yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] text-left">
+                <thead>
+                  <tr className="border-b border-[#ebe8e1] text-xs text-gray-400">
+                    <th className="pb-3 pr-4 font-medium">Date</th>
+                    <th className="pb-3 pr-4 font-medium">Method</th>
+                    <th className="pb-3 pr-4 font-medium">Reference</th>
+                    <th className="pb-3 text-right font-medium">Amount</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {payments.map((payment, index) => (
+                    <tr
+                      key={payment.id ?? index}
+                      className="border-b border-[#f0eee9] last:border-0"
+                    >
+                      <td className="py-4 pr-4 text-sm text-[#171916]">
+                        {formatDate(
+                          payment.paymentDate ??
+                          payment.payment_date ??
+                          payment.date
+                        )}
+                      </td>
+
+                      <td className="py-4 pr-4 text-sm text-[#171916]">
+                        {payment.paymentMethod ??
+                          payment.payment_method ??
+                          payment.method ??
+                          "—"}
+                      </td>
+
+                      <td className="py-4 pr-4 text-sm text-gray-500">
+                        {payment.reference ??
+                          payment.transactionReference ??
+                          payment.transactionId ??
+                          "—"}
+                      </td>
+
+                      <td className="py-4 text-right text-sm font-semibold text-[#171916]">
+                        {money(payment.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+
         {/* RECORD PAYMENT MODAL */}
         {showPayment && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 print:hidden">
             <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+
               <div className="flex items-center justify-between border-b border-[#eeeae2] p-6">
                 <div>
                   <p className="text-xs uppercase tracking-widest text-[#B49A72]">
@@ -417,7 +659,10 @@ export default function InvoicePreview() {
                 </button>
               </div>
 
-              <form onSubmit={recordPayment} className="space-y-4 p-6">
+              <form
+                onSubmit={recordPayment}
+                className="space-y-4 p-6"
+              >
                 <div className="flex justify-between rounded-xl bg-[#f7f5f0] p-4">
                   <span className="text-sm text-gray-500">
                     Remaining balance
@@ -496,16 +741,18 @@ export default function InvoicePreview() {
                   <button
                     type="button"
                     onClick={() => setShowPayment(false)}
-                    className="flex-1 rounded-xl border border-[#e5e1d9] py-3 text-sm"
+                    disabled={savingPayment}
+                    className="flex-1 rounded-xl border border-[#e5e1d9] py-3 text-sm disabled:opacity-50"
                   >
                     Cancel
                   </button>
 
                   <button
                     type="submit"
-                    className="flex-1 rounded-xl bg-[#171916] py-3 text-sm text-white hover:bg-[#30352f]"
+                    disabled={savingPayment}
+                    className="flex-1 rounded-xl bg-[#171916] py-3 text-sm text-white hover:bg-[#30352f] disabled:opacity-50"
                   >
-                    Save Payment
+                    {savingPayment ? "Saving..." : "Save Payment"}
                   </button>
                 </div>
               </form>
@@ -523,13 +770,21 @@ interface SummaryCardProps {
   icon: LucideIcon;
 }
 
-function SummaryCard({ label, value, icon: Icon }: SummaryCardProps) {
+function SummaryCard({
+  label,
+  value,
+  icon: Icon,
+}: SummaryCardProps) {
   return (
     <div className="flex items-center justify-between rounded-2xl border border-[#ebe8e1] bg-white p-5">
       <div>
-        <p className="text-xs text-gray-400">{label}</p>
+        <p className="text-xs text-gray-400">
+          {label}
+        </p>
 
-        <p className="mt-2 font-serif text-xl text-[#171916]">{value}</p>
+        <p className="mt-2 font-serif text-xl text-[#171916]">
+          {value}
+        </p>
       </div>
 
       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f5f1e8] text-[#A78B5F]">

@@ -2,6 +2,8 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 
+import { useInvoices } from "../features/invoices/hooks/useInvoices";
+
 import {
   useCreateClient,
   useUpdateClient,
@@ -32,7 +34,6 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
-import { useData } from "../context/DataContext";
 import { Button } from "../components/ui/button";
 
 const clientSchema = z.object({
@@ -65,21 +66,29 @@ interface ClientRecord {
   phone?: string;
   address?: string;
   createdAt?: string;
+  created_at?: string;
   updatedAt?: string;
   [key: string]: any;
 }
 
 interface InvoiceRecord {
   id?: string | number;
-  clientId?: string | number;
-  client?: {
+  clientId?: string | number | null;
+  client_id?: string | number | null;
+  client?:
+  | string
+  | number
+  | {
     id?: string | number;
     _id?: string;
-  };
+  }
+  | null;
   total?: number;
   grandTotal?: number;
+  grand_total?: number;
   amount?: number;
   amountPaid?: number;
+  amount_paid?: number;
   status?: string;
   [key: string]: any;
 }
@@ -110,20 +119,39 @@ function getClientName(client: ClientRecord | null | undefined): string {
 }
 
 function getInvoiceClientId(invoice: InvoiceRecord): string {
-  return String(
-    invoice?.clientId ||
-    invoice?.client?.id ||
-    invoice?.client?._id ||
-    "",
-  );
+  const client = invoice?.client;
+
+  let clientId: string | number | null | undefined =
+    invoice?.clientId ?? invoice?.client_id;
+
+  if (clientId == null && typeof client === "object" && client !== null) {
+    clientId = client.id ?? client._id;
+  }
+
+  if (clientId == null && (typeof client === "string" || typeof client === "number")) {
+    clientId = client;
+  }
+
+  return clientId == null ? "" : String(clientId);
 }
 
 function getClientId(client: ClientRecord | null | undefined): string {
-  return String(client?.id ?? client?._id ?? "");
+  const id = client?.id ?? client?._id;
+  return id == null ? "" : String(id);
 }
 
 function getInvoiceTotal(invoice: InvoiceRecord): number {
-  return Number(invoice?.grandTotal ?? invoice?.total ?? invoice?.amount ?? 0);
+  return Number(
+    invoice?.grandTotal ??
+    invoice?.grand_total ??
+    invoice?.total ??
+    invoice?.amount ??
+    0,
+  );
+}
+
+function getInvoiceAmountPaid(invoice: InvoiceRecord): number {
+  return Number(invoice?.amountPaid ?? invoice?.amount_paid ?? 0);
 }
 
 function Clients() {
@@ -133,8 +161,12 @@ function Clients() {
     isError: clientsError,
   } = useClients();
 
-  const { invoices: contextInvoices = [] } = useData();
-  const invoices = contextInvoices as InvoiceRecord[];
+  // Get invoices from the Django API instead of the old DataContext.
+  const {
+    data: invoices = [],
+    isLoading: invoicesLoading,
+    isError: invoicesError,
+  } = useInvoices();
 
   const addClientMutation = useCreateClient();
   const updateClientMutation = useUpdateClient();
@@ -222,19 +254,24 @@ function Clients() {
     return clients.map((client) => {
       const clientId = getClientId(client);
 
-      const clientInvoices = invoices.filter(
-        (invoice) =>
-          getInvoiceClientId(invoice) === clientId &&
-          invoice.status !== "Cancelled",
-      );
+      const clientInvoices = invoices.filter((invoice: InvoiceRecord) => {
+        const invoiceClientId = getInvoiceClientId(invoice);
+
+        return (
+          invoiceClientId === clientId &&
+          invoice.status !== "Cancelled"
+        );
+      });
 
       const totalInvoiced = clientInvoices.reduce(
-        (sum, invoice) => sum + getInvoiceTotal(invoice),
+        (sum: number, invoice: InvoiceRecord) =>
+          sum + getInvoiceTotal(invoice),
         0,
       );
 
       const totalPaid = clientInvoices.reduce(
-        (sum, invoice) => sum + (Number(invoice.amountPaid) || 0),
+        (sum: number, invoice: InvoiceRecord) =>
+          sum + getInvoiceAmountPaid(invoice),
         0,
       );
 
@@ -298,8 +335,8 @@ function Clients() {
     } else {
       result.sort(
         (a, b) =>
-          new Date(b.createdAt || 0).getTime() -
-          new Date(a.createdAt || 0).getTime(),
+          new Date(b.createdAt || b.created_at || 0).getTime() -
+          new Date(a.createdAt || a.created_at || 0).getTime(),
       );
     }
 
@@ -423,6 +460,7 @@ function Clients() {
 
           <div className="mt-5 flex justify-end gap-2 border-t border-[#EEECE6] pt-4">
             <button
+              type="button"
               onClick={() => toast.dismiss(t.id)}
               className="rounded-xl border border-[#E9E7E0] px-4 py-2.5 text-xs font-semibold text-[#686A61] transition hover:bg-[#F5F3EE]"
             >
@@ -430,6 +468,7 @@ function Clients() {
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 toast.dismiss(t.id);
 
@@ -589,13 +628,13 @@ function Clients() {
             </div>
           </div>
 
-          {clientsLoading ? (
+          {clientsLoading || invoicesLoading ? (
             <div className="py-16 text-center text-sm text-[#85877F]">
-              Loading clients...
+              Loading clients and invoice activity...
             </div>
-          ) : clientsError ? (
+          ) : clientsError || invoicesError ? (
             <div className="py-16 text-center text-sm text-red-500">
-              Unable to load clients.
+              Unable to load clients or invoice activity. Please refresh the page.
             </div>
           ) : filteredClients.length === 0 ? (
             <div className="flex flex-col items-center px-5 py-16 text-center">

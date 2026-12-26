@@ -1,9 +1,5 @@
 
-import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { paymentService } from "../services/payment.service";
 import type { PaymentPayload } from "../types/payment.types";
@@ -24,12 +20,14 @@ export const useCreatePayment = () => {
     mutationFn: (data: PaymentPayload) =>
       paymentService.create(data),
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({
+    onSuccess: async () => {
+      // Refresh payment history.
+      await queryClient.invalidateQueries({
         queryKey: PAYMENTS_QUERY_KEY,
       });
 
-      queryClient.invalidateQueries({
+      // Refresh invoice list and invoice detail queries.
+      await queryClient.invalidateQueries({
         queryKey: ["invoices"],
       });
     },
