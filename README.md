@@ -1,97 +1,269 @@
 # INVORA – Invoice Management System
 
-A modern, responsive invoice management application built with React, TypeScript, and Tailwind CSS. INVORA helps businesses manage clients, create professional invoices, track payments, and monitor financial performance through a clean and minimal dashboard.
+A modern, full-stack invoice management application designed to simplify business invoicing, client management, payment tracking and financial reporting.
 
-## ✨ Features
+## Overview
 
-- **Dashboard** – View business statistics, revenue summaries, and recent activity.
-- **Client Management** – Add, edit, and manage client information.
-- **Invoice Management** – Create, view, update, and manage invoices.
-- **Invoice Designer** – Design professional invoices with a customizable drag-and-drop editor.
-- **Payment Tracking** – Record payments, monitor outstanding balances, and view payment history.
-- **Reports** – Review financial summaries and invoice performance.
-- **Settings** – Manage company information, tax details, bank details, and payment terms.
-- **Responsive UI** – Clean interface designed for different screen sizes.
+**INVORA** is a full-stack invoice management system built with React and Django REST Framework. It provides a centralized platform for managing clients, creating professional invoices, recording payments and monitoring business performance.
 
-## 🛠️ Tech Stack
+The application features a minimal luxury interface with a clean dashboard and an interactive invoice designer.
 
-- **Frontend:** React, TypeScript, Vite
-- **Styling:** Tailwind CSS, shadcn/ui
-- **Form Management:** React Hook Form
-- **Data Fetching & State Management:** TanStack Query
-- **Routing:** React Router DOM
-- **Invoice Designer:** Craft.js
-- **Charts & Analytics:** Recharts
-- **Icons:** Lucide React
-- **Notifications:** React Hot Toast
-## 🎨 Design
+## Features
 
-INVORA follows a minimal luxury design approach with a neutral color palette.
+### 1. Authentication
+- User registration and login.
+- JWT-based authentication.
+- Access and refresh token handling.
+- Protected application routes.
 
-- Primary: `#171916`
-- Background: `#F7F6F2`
-- Accent: `#B49A72`
+### 2. Dashboard
+- Overview of business revenue.
+- Total clients and invoices.
+- Payment statistics.
+- Recent invoices.
+- Monthly revenue charts.
+- Invoice status summaries.
 
-## 🚀 Getting Started
+### 3. Client Management
+- Add new clients.
+- Edit client information.
+- View client details.
+- Delete clients.
+- Search and manage client records.
 
-### 1. Clone the repository
+### 4. Invoice Management
+- Create and edit invoices.
+- Automatic invoice numbering.
+- Select clients.
+- Add multiple invoice items.
+- Calculate subtotal, discounts, taxes and grand total.
+- Manage invoice statuses.
+- View and delete invoices.
+
+### 5. Invoice Designer
+- Interactive invoice editor powered by Craft.js.
+- A4 invoice layout.
+- Editable business and client details.
+- Editable payment and bank information.
+- Custom invoice sections.
+- Business details loaded from Business Settings.
+- Invoice-specific business information snapshots.
+
+### 6. Payment Management
+- Record payments against invoices.
+- Support multiple payment methods.
+- Maintain payment history.
+- Automatically update paid amount and outstanding balance.
+- Update invoice payment status.
+
+### 7. Reports
+- Revenue summaries.
+- Monthly financial charts.
+- Invoice status distribution.
+- Recent invoice information.
+- CSV report export.
+
+### 8. Business Settings
+- Business name and contact information.
+- Business address and website.
+- GST/tax registration number.
+- Business logo.
+- Bank account information.
+- IFSC and UPI details.
+- Default payment terms and invoice footer.
+
+## Technology Stack
+
+### Frontend
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- TanStack Query
+- Axios
+- React Hook Form
+- Zod
+- Craft.js
+- Recharts
+- Lucide React
+- React Hot Toast
+
+### Backend
+- Python
+- Django 6.1.4
+- Django REST Framework 3.18.3
+- PostgreSQL
+- Psycopg 3.3.11
+- Simple JWT 5.5.1
+- Django CORS Headers
+- DRF Spectacular
+- Pillow
+- ReportLab
+- Python Decouple
+
+## Project Structure
+
+```text
+invora/
+│
+├── client/
+│   ├── public/
+│   └── src/
+│       ├── components/
+│       ├── context/
+│       ├── features/
+│       │   ├── auth/
+│       │   ├── business/
+│       │   ├── clients/
+│       │   ├── invoices/
+│       │   └── payments/
+│       ├── layouts/
+│       ├── pages/
+│       ├── services/
+│       └── ...
+│
+├── server/
+│   ├── accounts/
+│   ├── business/
+│   ├── clients/
+│   ├── config/
+│   ├── invoices/
+│   ├── payments/
+│   ├── manage.py
+│   └── requirements.txt
+│
+├── .gitignore
+└── README.md
+```
+
+## Installation and Setup
+
+### Prerequisites
+
+Make sure the following are installed:
+
+- Node.js and npm
+- Python
+- PostgreSQL
+- Git
+
+### 1. Clone the Repository
 
 ```bash
 git clone YOUR_GITHUB_REPOSITORY_URL
-```
-
-### 2. Navigate to the project
-
-```bash
 cd invora
 ```
+### Backend Setup
 
-### 3. Install dependencies
+```powershell
+cd server
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+
+Create a `.env` file in the `server` directory and configure your database and Django environment variables.
+
+Example variable names (use your own local values):
+
+```env
+SECRET_KEY=your_django_secret_key
+DEBUG=True
+DB_NAME=invora_db
+DB_USER=your_database_user
+DB_PASSWORD=your_database_password
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+Create the PostgreSQL database and configure the values to match your Django settings.
+
+Run migrations:
 
 ```bash
+python manage.py migrate
+```
+
+Start the backend:
+
+```bash
+python manage.py runserver
+```
+
+Backend runs at:
+
+`http://127.0.0.1:8000/`
+
+### 3. Frontend Setup
+
+Open another terminal:
+
+```bash
+cd client
 npm install
 ```
 
-### 4. Start the development server
+Configure the frontend API URL if required by the project configuration.
+
+Start the development server:
 
 ```bash
 npm run dev
 ```
 
-### 5. Build for production
+Frontend runs at the local URL displayed by Vite, usually:
 
-```bash
-npm run build
-```
+`http://localhost:5173/`
 
-## 📁 Project Structure
+## API Modules
 
-```text
-invora/
-├── public/
-├── src/
-│   ├── components/
-│   ├── context/
-│   ├── layouts/
-│   ├── pages/
-│   ├── App.tsx
-│   └── main.tsx
-├── index.html
-├── package.json
-├── tsconfig.json
-└── vite.config.ts
-```
+| Module | Endpoint |
+|---|---|
+| Authentication | `/api/auth/` |
+| Clients | `/api/clients/` |
+| Invoices | `/api/invoices/` |
+| Payments | `/api/payments/` |
+| Business Settings | `/api/business/` |
 
-## 💾 Data Storage
+Authentication endpoints include login, current-user profile and token refresh.
 
-The application currently uses browser local storage for storing application data, including clients, invoices, and related information.
+## Invoice Statuses
 
-## 👩‍💻 Developer
+- Draft
+- Pending
+- Paid
+- Partially Paid
+- Overdue
+- Cancelled
+
+## Design
+
+INVORA follows a minimal luxury design approach.
+
+| Element | Color |
+|---|---|
+| Primary | `#171916` |
+| Background | `#F7F6F2` |
+| Accent | `#B49A72` |
+
+## Security Notes
+
+- JWT authentication is used for protected API access.
+- User-specific records are scoped to the authenticated user.
+- Environment variables are used for sensitive configuration.
+- Never commit `.env` files, database credentials or secret keys.
+
+## Project Status
+
+Core modules have been implemented and integrated. Final testing, deployment configuration and further improvements may still be required.
+
+## Author
 
 **Fathima Sakira P T**
 
-GitHub: [@faathishhh](https://github.com/faathishhh)
+GitHub: [faathishhh](https://github.com/faathishhh)
 
 ---
 
-Built with ❤️ using React and TypeScript.
+*INVORA – Manage Your Business. Simplify Your Invoices.*
