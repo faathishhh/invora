@@ -1,23 +1,23 @@
 
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { Toaster } from "react-hot-toast";
-import { useEffect } from "react";
-import toast from "react-hot-toast";
-import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import Clients from "./pages/Clients";
-import Invoices from "./pages/Invoices";
-import InvoicePreview from "./pages/InvoicePreview";
-import InvoiceDesigner from "./pages/InvoiceDesigner";
-import Payments from "./pages/Payments";
-import Reports from "./pages/Reports";
-import Settings from "./pages/Settings";
+
+const Login = lazy(() => import("./pages/Login"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Clients = lazy(() => import("./pages/Clients"));
+const Invoices = lazy(() => import("./pages/Invoices"));
+const InvoicePreview = lazy(() => import("./pages/InvoicePreview"));
+const InvoiceDesigner = lazy(() => import("./pages/InvoiceDesigner"));
+const Payments = lazy(() => import("./pages/Payments"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Settings = lazy(() => import("./pages/Settings"));
 
 function App() {
   const { user } = useAuth();
-    const protectedPage = (page: ReactNode): ReactNode =>
+
+  const protectedPage = (page: ReactNode): ReactNode =>
     user ? page : <Navigate to="/login" replace />;
 
   return (
@@ -28,7 +28,6 @@ function App() {
         gutter={10}
         toastOptions={{
           duration: 3000,
-
           style: {
             background: "#171916",
             color: "#F7F6F2",
@@ -39,7 +38,6 @@ function App() {
             fontWeight: 500,
             boxShadow: "0 10px 30px rgba(0,0,0,0.12)",
           },
-
           success: {
             duration: 3000,
             iconTheme: {
@@ -47,7 +45,6 @@ function App() {
               secondary: "#171916",
             },
           },
-
           error: {
             duration: 4000,
             iconTheme: {
@@ -55,7 +52,6 @@ function App() {
               secondary: "#171916",
             },
           },
-
           loading: {
             iconTheme: {
               primary: "#B49A72",
@@ -65,55 +61,96 @@ function App() {
         }}
       />
 
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <Navigate to={user ? "/dashboard" : "/login"} replace />
-          }
-        />
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2]">
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#B49A72] border-t-transparent" />
+              <p className="text-sm text-[#171916]">
+                Loading INVORA...
+              </p>
+            </div>
+          </div>
+        }
+      >
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <Navigate
+                to={user ? "/dashboard" : "/login"}
+                replace
+              />
+            }
+          />
 
-        <Route
-          path="/login"
-          element={
-            user ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <Login />
-            )
-          }
-        />
+          <Route
+            path="/login"
+            element={
+              user ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <Login />
+              )
+            }
+          />
 
-        <Route path="/dashboard" element={protectedPage(<Dashboard />)} />
-        <Route path="/clients" element={protectedPage(<Clients />)} />
-        <Route path="/invoices" element={protectedPage(<Invoices />)} />
+          <Route
+            path="/dashboard"
+            element={protectedPage(<Dashboard />)}
+          />
 
-        <Route
-          path="/invoices/designer"
-          element={protectedPage(<InvoiceDesigner />)}
-        />
+          <Route
+            path="/clients"
+            element={protectedPage(<Clients />)}
+          />
 
-        <Route
-          path="/invoices/create"
-          element={protectedPage(<InvoiceDesigner />)}
-        />
+          <Route
+            path="/invoices"
+            element={protectedPage(<Invoices />)}
+          />
 
-        <Route
-          path="/invoices/:id"
-          element={protectedPage(<InvoicePreview />)}
-        />
+          <Route
+            path="/invoices/designer"
+            element={protectedPage(<InvoiceDesigner />)}
+          />
 
-        <Route path="/payments" element={protectedPage(<Payments />)} />
-        <Route path="/reports" element={protectedPage(<Reports />)} />
-        <Route path="/settings" element={protectedPage(<Settings />)} />
+          <Route
+            path="/invoices/create"
+            element={protectedPage(<InvoiceDesigner />)}
+          />
 
-        <Route
-          path="*"
-          element={
-            <Navigate to={user ? "/dashboard" : "/login"} replace />
-          }
-        />
-      </Routes>
+          <Route
+            path="/invoices/:id"
+            element={protectedPage(<InvoicePreview />)}
+          />
+
+          <Route
+            path="/payments"
+            element={protectedPage(<Payments />)}
+          />
+
+          <Route
+            path="/reports"
+            element={protectedPage(<Reports />)}
+          />
+
+          <Route
+            path="/settings"
+            element={protectedPage(<Settings />)}
+          />
+
+          <Route
+            path="*"
+            element={
+              <Navigate
+                to={user ? "/dashboard" : "/login"}
+                replace
+              />
+            }
+          />
+        </Routes>
+      </Suspense>
     </>
   );
 }

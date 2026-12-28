@@ -2,9 +2,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import DashboardLayout from "../layouts/DashboardLayout";
 
-import {
-  useInvoices,
-} from "../features/invoices/hooks/useInvoices";
+import { useInvoices } from "../features/invoices/hooks/useInvoices";
 
 import {
   usePayments,
@@ -68,6 +66,94 @@ const getToday = (): string => {
     .toISOString()
     .split("T")[0];
 };
+
+// Skeleton components
+function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`animate-pulse rounded-xl bg-[#EAE7DF] ${className}`}
+    />
+  );
+}
+
+function PaymentsSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-5 border-b border-[#E9E7E0] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="w-full space-y-3">
+          <Skeleton className="h-3 w-36" />
+          <Skeleton className="h-10 w-48" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <Skeleton className="h-11 w-40 rounded-full" />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="rounded-[24px] border border-[#E9E7E0] bg-white p-6"
+          >
+            <div className="flex justify-between gap-4">
+              <div className="flex-1 space-y-4">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-8 w-32" />
+              </div>
+              <Skeleton className="h-11 w-11 rounded-2xl" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
+        <div className="flex flex-col gap-4 border-b border-[#ECEAE3] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-3">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-7 w-44" />
+            <Skeleton className="h-3 w-64" />
+          </div>
+          <Skeleton className="h-11 w-full rounded-full md:max-w-xs" />
+        </div>
+
+        {Array.from({ length: 5 }).map((_, index) => (
+          <div
+            key={index}
+            className="grid grid-cols-2 gap-5 border-b border-[#F0EEEA] px-6 py-5 sm:grid-cols-4 lg:grid-cols-7"
+          >
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
+        <div className="border-b border-[#ECEAE3] px-6 py-5">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mt-3 h-7 w-52" />
+          <Skeleton className="mt-3 h-3 w-64" />
+        </div>
+
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div
+            key={index}
+            className="grid grid-cols-2 gap-5 border-b border-[#F0EEEA] px-6 py-5 sm:grid-cols-5"
+          >
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-7 w-24 rounded-full" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function Payments() {
   const {
@@ -274,9 +360,7 @@ function Payments() {
   if (invoicesLoading || paymentsLoading) {
     return (
       <DashboardLayout>
-        <div className="flex min-h-[50vh] items-center justify-center text-sm text-[#77786F]">
-          Loading payment information...
-        </div>
+        <PaymentsSkeleton />
       </DashboardLayout>
     );
   }
@@ -296,7 +380,6 @@ function Payments() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
         <div className="flex flex-col gap-5 border-b border-[#E9E7E0] pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#B49A72]">
@@ -321,7 +404,6 @@ function Payments() {
           </button>
         </div>
 
-        {/* Summary cards */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {summaryCards.map((item) => {
             const Icon = item.icon;
@@ -353,7 +435,6 @@ function Payments() {
           })}
         </div>
 
-        {/* Payment history */}
         <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
           <div className="flex flex-col gap-4 border-b border-[#ECEAE3] px-6 py-5 sm:px-7 md:flex-row md:items-center md:justify-between">
             <div>
@@ -433,8 +514,8 @@ function Payments() {
                       <td className="px-6 py-5 text-[13px] text-[#77786F]">
                         {payment.paymentDate
                           ? new Date(
-                              `${payment.paymentDate}T00:00:00`,
-                            ).toLocaleDateString("en-IN")
+                            `${payment.paymentDate}T00:00:00`,
+                          ).toLocaleDateString("en-IN")
                           : "—"}
                       </td>
 
@@ -461,7 +542,6 @@ function Payments() {
           )}
         </div>
 
-        {/* Outstanding invoices */}
         <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
           <div className="border-b border-[#ECEAE3] px-6 py-5 sm:px-7">
             <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#B49A72]">
@@ -516,16 +596,15 @@ function Payments() {
                         <td className="px-6 py-5 text-[13px] text-[#77786F]">
                           {invoice.dueDate
                             ? new Date(
-                                `${invoice.dueDate}T00:00:00`,
-                              ).toLocaleDateString("en-IN")
+                              `${invoice.dueDate}T00:00:00`,
+                            ).toLocaleDateString("en-IN")
                             : "—"}
                         </td>
 
                         <td className="px-6 py-5">
                           <span
-                            className={`inline-flex rounded-full px-3 py-1.5 text-[10px] font-semibold ${
-                              statusStyles[status] || statusStyles.Pending
-                            }`}
+                            className={`inline-flex rounded-full px-3 py-1.5 text-[10px] font-semibold ${statusStyles[status] || statusStyles.Pending
+                              }`}
                           >
                             {status}
                           </span>
@@ -544,7 +623,6 @@ function Payments() {
         </div>
       </div>
 
-      {/* Record payment modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#171916]/35 p-4 backdrop-blur-sm">
           <div className="my-auto w-full max-w-xl rounded-[28px] border border-[#E9E7E0] bg-white shadow-2xl">
@@ -588,7 +666,10 @@ function Payments() {
                   <option value="">Choose an invoice</option>
 
                   {outstandingInvoices.map((invoice) => (
-                    <option key={invoice.backendId} value={invoice.invoiceNumber}>
+                    <option
+                      key={invoice.backendId}
+                      value={invoice.invoiceNumber}
+                    >
                       {invoice.invoiceNumber} — {getClientName(invoice)} —{" "}
                       {currency(invoice.balance)}
                     </option>

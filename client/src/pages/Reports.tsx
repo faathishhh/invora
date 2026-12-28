@@ -83,9 +83,7 @@ const currency = (
   });
 
 const getTotal = (invoice: ReportInvoice): number =>
-  Number(
-    invoice.grandTotal ?? invoice.total ?? invoice.amount ?? 0,
-  );
+  Number(invoice.grandTotal ?? invoice.total ?? invoice.amount ?? 0);
 
 const getPaid = (invoice: ReportInvoice): number =>
   Number(invoice.amountPaid ?? invoice.paidAmount ?? 0);
@@ -148,9 +146,115 @@ const getClientName = (invoice: ReportInvoice): string =>
   invoice.client?.companyName ||
   "—";
 
-function Reports() {
-  // Django API data
+// Skeleton component
+function Skeleton({
+  className = "",
+  style,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <div
+      style={style}
+      className={`animate-pulse rounded-xl bg-[#EAE7DF] ${className}`}
+    />
+  );
+}
 
+function ReportsSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-5 border-b border-[#E9E7E0] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="w-full space-y-3">
+          <Skeleton className="h-3 w-36" />
+          <Skeleton className="h-10 w-48" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </div>
+        <Skeleton className="h-11 w-32 rounded-full" />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="rounded-[24px] border border-[#E9E7E0] bg-white p-6"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex-1 space-y-4">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-8 w-36" />
+              </div>
+              <Skeleton className="h-11 w-11 rounded-2xl" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-3">
+        <div className="rounded-[28px] border border-[#E9E7E0] bg-white p-6 sm:p-7 xl:col-span-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mt-3 h-7 w-52" />
+          <Skeleton className="mt-3 h-3 w-72 max-w-full" />
+
+          <div className="mt-8 flex h-[300px] items-end justify-around gap-4 border-b border-[#F0EEE9] px-4 pb-2">
+            {[45, 70, 55, 85, 62, 95].map((height, index) => (
+              <Skeleton
+                key={index}
+                className="w-full max-w-12 rounded-t-lg"
+                style={{ height: `${height}%` }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-[28px] border border-[#E9E7E0] bg-white p-6 sm:p-7">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="mt-3 h-7 w-40" />
+          <Skeleton className="mt-3 h-3 w-56 max-w-full" />
+
+          <div className="flex h-[260px] items-center justify-center">
+            <div className="h-40 w-40 animate-pulse rounded-full border-[18px] border-[#EAE7DF]">
+              <div className="h-full w-full rounded-full border-[18px] border-white" />
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="flex justify-between">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-3 w-8" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
+        <div className="border-b border-[#ECEAE3] px-6 py-5 sm:px-7">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mt-3 h-7 w-48" />
+          <Skeleton className="mt-3 h-3 w-64" />
+        </div>
+
+        {Array.from({ length: 5 }).map((_, index) => (
+          <div
+            key={index}
+            className="grid grid-cols-2 gap-5 border-b border-[#F0EEEA] px-6 py-5 sm:grid-cols-5"
+          >
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-7 w-24 rounded-full" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Reports() {
   const {
     data: invoices = [],
     isLoading: invoicesLoading,
@@ -168,8 +272,6 @@ function Reports() {
   const isLoading = invoicesLoading || paymentsLoading;
   const isError = invoicesError || paymentsError;
 
-  // Active invoices
-
   const activeInvoices = useMemo(
     () =>
       typedInvoices.filter(
@@ -178,8 +280,6 @@ function Reports() {
       ),
     [typedInvoices],
   );
-
-  // Financial calculations
 
   const totalInvoiced = useMemo(
     () =>
@@ -225,8 +325,6 @@ function Reports() {
       ),
     [activeInvoices],
   );
-
-  // Monthly revenue from actual payment records
 
   const monthlyRevenue = useMemo<MonthlyRevenue[]>(() => {
     const months: MonthlyRevenue[] = [];
@@ -279,15 +377,13 @@ function Reports() {
         );
       });
     } else {
-      // Fallback for older invoice payment records
-
       typedInvoices.forEach((invoice) => {
         (invoice.payments || []).forEach((payment) => {
           addPaymentToMonth(
             payment.amount,
             payment.paymentDate ||
-            payment.date ||
-            payment.createdAt,
+              payment.date ||
+              payment.createdAt,
           );
         });
       });
@@ -295,8 +391,6 @@ function Reports() {
 
     return months;
   }, [payments, typedInvoices]);
-
-  // Invoice status distribution
 
   const statusData = useMemo<StatusData[]>(() => {
     const statuses: InvoiceStatus[] = [
@@ -318,8 +412,6 @@ function Reports() {
       .filter((item) => item.value > 0);
   }, [typedInvoices]);
 
-  // Recent invoices
-
   const recentInvoices = useMemo(
     () =>
       [...typedInvoices]
@@ -335,8 +427,6 @@ function Reports() {
         .slice(0, 6),
     [typedInvoices],
   );
-
-  // CSV export
 
   const downloadReport = (): void => {
     if (typedInvoices.length === 0) return;
@@ -397,8 +487,6 @@ function Reports() {
     URL.revokeObjectURL(url);
   };
 
-  // Summary cards
-
   const stats = [
     {
       title: "Total invoiced",
@@ -430,8 +518,6 @@ function Reports() {
     },
   ];
 
-  // Status styles
-
   const statusPill = (status: InvoiceStatus): string => {
     const map: Record<InvoiceStatus, string> = {
       Paid: "bg-[#EDF4EE] text-[#4F7A5A]",
@@ -445,11 +531,37 @@ function Reports() {
     return map[status] || "bg-[#F1F0EC] text-[#77786F]";
   };
 
+  if (isLoading) {
+    return (
+      <DashboardLayout>
+        <ReportsSkeleton />
+      </DashboardLayout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <DashboardLayout>
+        <div className="rounded-2xl border border-[#E8C9C3] bg-white p-10 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#FAF0EE] text-[#A05B50]">
+            <Clock size={22} />
+          </div>
+
+          <h2 className="mt-4 text-lg font-semibold text-[#171916]">
+            Unable to load report data
+          </h2>
+
+          <p className="mt-2 text-sm text-[#77786F]">
+            Please check your connection and try again.
+          </p>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-
         <div className="flex flex-col gap-5 border-b border-[#E9E7E0] pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#B49A72]">
@@ -468,23 +580,13 @@ function Reports() {
           <button
             type="button"
             onClick={downloadReport}
-            disabled={isLoading || typedInvoices.length === 0}
+            disabled={typedInvoices.length === 0}
             className="inline-flex items-center justify-center gap-2 rounded-full bg-[#20231F] px-5 py-3 text-sm font-medium text-[#F7F6F2] transition hover:bg-[#171916] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download size={16} />
             Export CSV
           </button>
         </div>
-
-        {/* Error state */}
-
-        {isError && (
-          <div className="rounded-2xl border border-[#E8C9C3] bg-[#FAF0EE] px-5 py-4 text-sm text-[#A05B50]">
-            Unable to load report data. Please refresh the page or check your connection.
-          </div>
-        )}
-
-        {/* Summary cards */}
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map((item) => {
@@ -502,7 +604,7 @@ function Reports() {
                     </p>
 
                     <p className="mt-5 font-display text-3xl tracking-[-0.02em] text-[#171916]">
-                      {isLoading ? "—" : item.value}
+                      {item.value}
                     </p>
                   </div>
 
@@ -516,8 +618,6 @@ function Reports() {
             );
           })}
         </div>
-
-        {/* Charts */}
 
         <div className="grid gap-5 xl:grid-cols-3">
           <div className="rounded-[28px] border border-[#E9E7E0] bg-white p-6 sm:p-7 xl:col-span-2">
@@ -534,62 +634,54 @@ function Reports() {
             </p>
 
             <div className="mt-8 h-[300px]">
-              {isLoading ? (
-                <div className="flex h-full items-center justify-center text-sm text-[#8A8A82]">
-                  Loading revenue data...
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyRevenue} barSize={42}>
-                    <CartesianGrid
-                      strokeDasharray="4 6"
-                      vertical={false}
-                      stroke="#EFEEEA"
-                    />
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyRevenue} barSize={42}>
+                  <CartesianGrid
+                    strokeDasharray="4 6"
+                    vertical={false}
+                    stroke="#EFEEEA"
+                  />
 
-                    <XAxis
-                      dataKey="month"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: "#8C8C84", fontSize: 11 }}
-                    />
+                  <XAxis
+                    dataKey="month"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#8C8C84", fontSize: 11 }}
+                  />
 
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: "#8C8C84", fontSize: 11 }}
-                      tickFormatter={(value: number) =>
-                        value >= 1000
-                          ? `₹${(value / 1000).toFixed(1)}k`
-                          : `₹${value}`
-                      }
-                    />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#8C8C84", fontSize: 11 }}
+                    tickFormatter={(value: number) =>
+                      value >= 1000
+                        ? `₹${(value / 1000).toFixed(1)}k`
+                        : `₹${value}`
+                    }
+                  />
 
-                    <Tooltip
-                      formatter={(value) => [
-                        currency(Number(value ?? 0)),
-                        "Revenue",
-                      ]}
-                      contentStyle={{
-                        borderRadius: "14px",
-                        border: "1px solid #E9E7E0",
-                        fontSize: "12px",
-                      }}
-                      cursor={{ fill: "#F7F6F2" }}
-                    />
+                  <Tooltip
+                    formatter={(value) => [
+                      currency(Number(value ?? 0)),
+                      "Revenue",
+                    ]}
+                    contentStyle={{
+                      borderRadius: "14px",
+                      border: "1px solid #E9E7E0",
+                      fontSize: "12px",
+                    }}
+                    cursor={{ fill: "#F7F6F2" }}
+                  />
 
-                    <Bar
-                      dataKey="revenue"
-                      fill="#B49A72"
-                      radius={[8, 8, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
+                  <Bar
+                    dataKey="revenue"
+                    fill="#B49A72"
+                    radius={[8, 8, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </div>
-
-          {/* Invoice status distribution */}
 
           <div className="rounded-[28px] border border-[#E9E7E0] bg-white p-6 sm:p-7">
             <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#B49A72]">
@@ -604,11 +696,7 @@ function Reports() {
               A snapshot of your invoice portfolio.
             </p>
 
-            {isLoading ? (
-              <div className="flex h-[300px] items-center justify-center text-sm text-[#8A8A82]">
-                Loading invoice data...
-              </div>
-            ) : statusData.length === 0 ? (
+            {statusData.length === 0 ? (
               <div className="flex h-[300px] items-center justify-center text-sm text-[#8A8A82]">
                 No invoice data available.
               </div>
@@ -669,8 +757,6 @@ function Reports() {
           </div>
         </div>
 
-        {/* Recent invoices */}
-
         <div className="overflow-hidden rounded-[28px] border border-[#E9E7E0] bg-white">
           <div className="border-b border-[#ECEAE3] px-6 py-5 sm:px-7">
             <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#B49A72]">
@@ -686,11 +772,7 @@ function Reports() {
             </p>
           </div>
 
-          {isLoading ? (
-            <p className="p-12 text-center text-sm text-[#77786F]">
-              Loading invoices...
-            </p>
-          ) : recentInvoices.length === 0 ? (
+          {recentInvoices.length === 0 ? (
             <p className="p-12 text-center text-sm text-[#77786F]">
               No invoices available yet.
             </p>

@@ -1,10 +1,11 @@
+
 # INVORA – Invoice Management System
 
-A modern, full-stack invoice management application designed to simplify business invoicing, client management, payment tracking and financial reporting.
+A modern, full-stack invoice management application designed to simplify business invoicing, client management, payment tracking, and financial reporting.
 
 ## Overview
 
-**INVORA** is a full-stack invoice management system built with React and Django REST Framework. It provides a centralized platform for managing clients, creating professional invoices, recording payments and monitoring business performance.
+**INVORA** is a full-stack invoice management system built with React and Django REST Framework. It provides a centralized platform for managing clients, creating professional invoices, recording payments, and monitoring business performance.
 
 The application features a minimal luxury interface with a clean dashboard and an interactive invoice designer.
 
@@ -36,7 +37,7 @@ The application features a minimal luxury interface with a clean dashboard and a
 - Automatic invoice numbering.
 - Select clients.
 - Add multiple invoice items.
-- Calculate subtotal, discounts, taxes and grand total.
+- Calculate subtotal, discounts, taxes, and grand total.
 - Manage invoice statuses.
 - View and delete invoices.
 
@@ -79,23 +80,22 @@ The application features a minimal luxury interface with a clean dashboard and a
 - TypeScript
 - Vite
 - Tailwind CSS
-- React Router
-- TanStack Query
+- React Router DOM
 - Axios
-- React Hook Form
-- Zod
 - Craft.js
 - Recharts
 - Lucide React
 - React Hot Toast
+- html2canvas-pro
+- jsPDF
 
 ### Backend
 - Python
-- Django 6.1.4
-- Django REST Framework 3.18.3
+- Django
+- Django REST Framework
 - PostgreSQL
-- Psycopg 3.3.11
-- Simple JWT 5.5.1
+- Psycopg
+- Simple JWT
 - Django CORS Headers
 - DRF Spectacular
 - Pillow
@@ -154,18 +154,19 @@ Make sure the following are installed:
 git clone YOUR_GITHUB_REPOSITORY_URL
 cd invora
 ```
-### Backend Setup
+
+### 2. Backend Setup
 
 ```powershell
 cd server
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+```
 
+Create a `.env` file inside the `server` directory and configure your database and Django environment variables.
 
-Create a `.env` file in the `server` directory and configure your database and Django environment variables.
-
-Example variable names (use your own local values):
+Example:
 
 ```env
 SECRET_KEY=your_django_secret_key
@@ -177,15 +178,15 @@ DB_HOST=localhost
 DB_PORT=5432
 ```
 
-Create the PostgreSQL database and configure the values to match your Django settings.
+Create the PostgreSQL database and configure the environment variables according to your Django settings.
 
-Run migrations:
+Run database migrations:
 
 ```bash
 python manage.py migrate
 ```
 
-Start the backend:
+Start the backend server:
 
 ```bash
 python manage.py runserver
@@ -226,7 +227,7 @@ Frontend runs at the local URL displayed by Vite, usually:
 | Payments | `/api/payments/` |
 | Business Settings | `/api/business/` |
 
-Authentication endpoints include login, current-user profile and token refresh.
+Authentication endpoints include login, current-user profile, and token refresh.
 
 ## Invoice Statuses
 
@@ -236,6 +237,12 @@ Authentication endpoints include login, current-user profile and token refresh.
 - Partially Paid
 - Overdue
 - Cancelled
+
+## PDF Generation
+
+INVORA uses `html2canvas-pro` and `jsPDF` to generate downloadable invoice PDFs.
+
+The PDF generation process captures the invoice layout and converts it into a downloadable PDF document, with page-break handling for multi-page invoices.
 
 ## Design
 
@@ -252,11 +259,11 @@ INVORA follows a minimal luxury design approach.
 - JWT authentication is used for protected API access.
 - User-specific records are scoped to the authenticated user.
 - Environment variables are used for sensitive configuration.
-- Never commit `.env` files, database credentials or secret keys.
+- Never commit `.env` files, database credentials, or secret keys.
 
 ## Project Status
 
-Core modules have been implemented and integrated. Final testing, deployment configuration and further improvements may still be required.
+Core modules have been implemented and integrated. Final testing, deployment configuration, and further improvements may still be required.
 
 ## Author
 

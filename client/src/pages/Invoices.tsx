@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   AlertCircle,
   XCircle,
+  Download,
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
@@ -25,6 +26,8 @@ import {
   useInvoices,
   useDeleteInvoice,
 } from "../features/invoices/hooks/useInvoices";
+
+import { invoicePdfService } from "../features/invoices/services/invoice-pdf.service";
 
 type InvoiceStatus =
   | "Paid"
@@ -37,6 +40,7 @@ type InvoiceStatus =
 type InvoiceRecord = {
   id: string;
   backendId: number;
+  invoiceNumber?: string;
   status?: string;
   clientName?: string;
   clientEmail?: string;
@@ -179,15 +183,131 @@ const StatusBadge = ({ status }: { status: InvoiceStatus }) => {
   );
 };
 
+const getPdfFilename = (invoice: InvoiceRecord): string => {
+  const invoiceNumber = invoice.invoiceNumber || invoice.id || "Invoice";
+
+  const safeName = String(invoiceNumber)
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, "-")
+    .replace(/\s+/g, "_")
+    .replace(/-+/g, "-")
+    .replace(/^[-_.]+|[-_.]+$/g, "");
+
+  return `${safeName || "Invoice"}.pdf`;
+};
+
+const downloadPdfBlob = (blob: Blob, filename: string): void => {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.setTimeout(() => {
+    window.URL.revokeObjectURL(url);
+  }, 1000);
+};
+
+// Reusable local skeleton
+function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`animate-pulse rounded-xl bg-[#EAE7DF] ${className}`}
+    />
+  );
+}
+
+// Invoice page loading design
+function InvoicesSkeleton() {
+  return (
+    <div className="min-h-screen space-y-8 pb-10">
+      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div className="w-full space-y-3">
+          <Skeleton className="h-3 w-36" />
+          <Skeleton className="h-10 w-52" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <Skeleton className="h-14 w-48 rounded-xl" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div
+            key={index}
+            className="rounded-2xl border border-[#EAE8E0] bg-white p-5"
+          >
+            <div className="flex justify-between">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-10 w-10 rounded-xl" />
+            </div>
+            <Skeleton className="mt-5 h-8 w-36" />
+            <Skeleton className="mt-3 h-3 w-28" />
+          </div>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-[#EAE8E0] bg-white">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#EEECE6] p-5 sm:flex-row sm:items-center">
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-3 w-28" />
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Skeleton className="h-10 w-full sm:w-60" />
+            <Skeleton className="h-10 w-full sm:w-36" />
+          </div>
+        </div>
+
+        <div className="hidden grid-cols-8 gap-5 bg-[#FAF9F6] px-5 py-4 lg:grid">
+          {Array.from({ length: 8 }).map((_, index) => (
+            <Skeleton key={index} className="h-3 w-16" />
+          ))}
+        </div>
+
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div
+            key={index}
+            className="grid grid-cols-2 gap-5 border-t border-[#F0EEE9] px-5 py-5 sm:grid-cols-4 lg:grid-cols-8"
+          >
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-7 w-24 rounded-full" />
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-8" />
+              <Skeleton className="h-8 w-8" />
+              <Skeleton className="h-8 w-8" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex justify-center">
+        <Skeleton className="h-3 w-56" />
+      </div>
+    </div>
+  );
+}
+
 export default function Invoices() {
-  // Fetch invoices from Django
   const {
     data: invoices = [],
     isLoading,
     isError,
   } = useInvoices();
 
-  // Delete invoice through Django
   const deleteInvoiceMutation = useDeleteInvoice();
 
   const typedInvoices = invoices as unknown as InvoiceRecord[];
@@ -196,6 +316,10 @@ export default function Invoices() {
   const [statusFilter, setStatusFilter] = useState<InvoiceStatus | "All">(
     "All",
   );
+
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<
+    string | null
+  >(null);
 
   const activeInvoices = useMemo(
     () =>
@@ -240,8 +364,41 @@ export default function Invoices() {
     0,
   );
 
-  // Delete invoice
-  // Delete invoice with React Hot Toast confirmation
+  const handleDownloadPdf = async (invoice: InvoiceRecord): Promise<void> => {
+    if (downloadingInvoiceId) return;
+
+    try {
+      setDownloadingInvoiceId(invoice.id);
+
+      toast.loading("Preparing invoice PDF...", {
+        id: "invoice-pdf-download",
+      });
+
+      const pdfBlob = await invoicePdfService.createBlob(
+        invoice as unknown as import("../features/invoices/types/invoice.types").Invoice,
+      );
+
+      downloadPdfBlob(pdfBlob, getPdfFilename(invoice));
+
+      toast.success("Invoice PDF downloaded successfully!", {
+        id: "invoice-pdf-download",
+      });
+    } catch (error) {
+      console.error("Invoice PDF download failed:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to download invoice PDF.",
+        {
+          id: "invoice-pdf-download",
+        },
+      );
+    } finally {
+      setDownloadingInvoiceId(null);
+    }
+  };
+
   const handleDelete = (invoice: InvoiceRecord): void => {
     toast(
       (t) => (
@@ -310,6 +467,7 @@ export default function Invoices() {
       },
     );
   };
+
   const summaryCards = [
     {
       label: "Total Invoiced",
@@ -331,10 +489,35 @@ export default function Invoices() {
     },
   ];
 
+  if (isLoading) {
+    return (
+      <DashboardLayout>
+        <InvoicesSkeleton />
+      </DashboardLayout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <DashboardLayout>
+        <div className="rounded-2xl border border-red-100 bg-white p-10 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-500">
+            <AlertCircle size={22} />
+          </div>
+          <h2 className="mt-4 text-lg font-semibold text-[#171916]">
+            Unable to load invoices
+          </h2>
+          <p className="mt-2 text-sm text-[#85877F]">
+            Please check your connection and try again.
+          </p>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
       <div className="min-h-screen space-y-8 pb-10">
-        {/* Header */}
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.28em] text-[#B49A72]">
@@ -374,7 +557,6 @@ export default function Invoices() {
           </Link>
         </div>
 
-        {/* Summary Cards */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {summaryCards.map((card) => {
             const Icon = card.icon;
@@ -406,9 +588,7 @@ export default function Invoices() {
           })}
         </div>
 
-        {/* Invoice List */}
         <div className="overflow-hidden rounded-2xl border border-[#EAE8E0] bg-white">
-          {/* Toolbar */}
           <div className="flex flex-col justify-between gap-4 border-b border-[#EEECE6] p-5 lg:flex-row lg:items-center">
             <div>
               <h2 className="font-serif text-xl text-[#171916]">
@@ -454,16 +634,7 @@ export default function Invoices() {
             </div>
           </div>
 
-          {/* Loading / Error / Table */}
-          {isLoading ? (
-            <div className="py-20 text-center text-sm text-[#85877F]">
-              Loading invoices...
-            </div>
-          ) : isError ? (
-            <div className="py-20 text-center text-sm text-red-500">
-              Failed to load invoices. Please refresh and try again.
-            </div>
-          ) : filteredInvoices.length > 0 ? (
+          {filteredInvoices.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[950px] text-left">
                 <thead>
@@ -494,6 +665,8 @@ export default function Invoices() {
                     const paid = getPaidAmount(invoice);
                     const balance = getBalance(invoice);
                     const status = getStatus(invoice);
+                    const isDownloading =
+                      downloadingInvoiceId === invoice.id;
 
                     return (
                       <tr
@@ -578,6 +751,22 @@ export default function Invoices() {
                               type="button"
                               variant="outline"
                               size="icon"
+                              onClick={() => handleDownloadPdf(invoice)}
+                              disabled={downloadingInvoiceId !== null}
+                              title="Download invoice PDF"
+                              className="border-[#EAE8E0] text-[#9B7850] hover:border-[#B49A72] hover:bg-[#F8F6F1]"
+                            >
+                              {isDownloading ? (
+                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#B49A72] border-t-transparent" />
+                              ) : (
+                                <Download size={15} />
+                              )}
+                            </Button>
+
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
                               onClick={() => handleDelete(invoice)}
                               disabled={deleteInvoiceMutation.isPending}
                               title="Delete invoice"
@@ -624,7 +813,6 @@ export default function Invoices() {
           )}
         </div>
 
-        {/* Footer */}
         <p className="text-center text-[10px] tracking-wide text-[#A5A69E]">
           INVORA · Your invoices, organised beautifully.
         </p>

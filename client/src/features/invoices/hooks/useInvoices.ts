@@ -14,14 +14,16 @@ export const useInvoices = () => {
   return useQuery({
     queryKey: INVOICES_QUERY_KEY,
     queryFn: invoiceService.getAll,
+    staleTime: 5 * 60 * 1000,
   });
 };
 
-export const useInvoice = (id: number) => {
+export const useInvoice = (backendId: number) => {
   return useQuery({
-    queryKey: [...INVOICES_QUERY_KEY, id],
-    queryFn: () => invoiceService.getById(id),
-    enabled: Number.isFinite(id) && id > 0,
+    queryKey: [...INVOICES_QUERY_KEY, "detail", backendId],
+    queryFn: () => invoiceService.getById(backendId),
+    enabled: Number.isFinite(backendId) && backendId > 0,
+    staleTime: 5 * 60 * 1000,
   });
 };
 
@@ -32,9 +34,15 @@ export const useCreateInvoice = () => {
     mutationFn: (data: InvoicePayload) =>
       invoiceService.create(data),
 
-    onSuccess: () => {
+    onSuccess: (invoice) => {
+      queryClient.setQueryData(
+        [...INVOICES_QUERY_KEY, "detail", invoice.backendId],
+        invoice,
+      );
+
       queryClient.invalidateQueries({
         queryKey: INVOICES_QUERY_KEY,
+        refetchType: "active",
       });
     },
   });
@@ -52,9 +60,15 @@ export const useUpdateInvoice = () => {
       data: InvoicePayload;
     }) => invoiceService.update(backendId, data),
 
-    onSuccess: () => {
+    onSuccess: (invoice) => {
+      queryClient.setQueryData(
+        [...INVOICES_QUERY_KEY, "detail", invoice.backendId],
+        invoice,
+      );
+
       queryClient.invalidateQueries({
         queryKey: INVOICES_QUERY_KEY,
+        refetchType: "active",
       });
     },
   });
@@ -70,8 +84,8 @@ export const useDeleteInvoice = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: INVOICES_QUERY_KEY,
+        refetchType: "active",
       });
     },
   });
 };
- 

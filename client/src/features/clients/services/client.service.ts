@@ -28,6 +28,20 @@ const mapClient = (client: DjangoClientResponse): Client => ({
   updatedAt: client.updated_at,
 });
 
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.URL.revokeObjectURL(url);
+};
+
 export const clientService = {
   getAll: async (): Promise<Client[]> => {
     const response = await api.get<DjangoClientResponse[]>("clients/");
@@ -58,5 +72,26 @@ export const clientService = {
 
   delete: async (id: number): Promise<void> => {
     await api.delete(`clients/${id}/`);
+  },
+
+  downloadInvoicesZip: async (
+    clientId: number,
+    from?: string,
+    to?: string,
+  ): Promise<void> => {
+    const response = await api.get(
+      `clients/${clientId}/invoices/export/`,
+      {
+        params: {
+          ...(from ? { from } : {}),
+          ...(to ? { to } : {}),
+        },
+        responseType: "blob",
+      },
+    );
+
+    const filename = `INVORA_Client_${clientId}_Invoices.zip`;
+
+    downloadBlob(response.data, filename);
   },
 };

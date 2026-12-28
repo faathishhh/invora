@@ -200,6 +200,20 @@ const mapInvoicePayload = (data: InvoicePayload) => {
   return payload;
 };
 
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.URL.revokeObjectURL(url);
+};
+
 export const invoiceService = {
   getAll: async (): Promise<Invoice[]> => {
     const response = await api.get<DjangoInvoiceResponse[]>(
@@ -208,6 +222,27 @@ export const invoiceService = {
 
     return response.data.map(mapInvoice);
   },
+
+  downloadAllInvoicesZip: async (
+  from?: string,
+  to?: string,
+): Promise<void> => {
+  const response = await api.get(
+    "invoices/export-all/",
+    {
+      params: {
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+      },
+      responseType: "blob",
+    },
+  );
+
+  downloadBlob(
+    response.data,
+    "INVORA_All_Clients_Invoices.zip",
+  );
+},
 
   getById: async (id: number): Promise<Invoice> => {
     const response = await api.get<DjangoInvoiceResponse>(

@@ -1,5 +1,10 @@
 
-import { useMemo, useState, type FormEvent, type ChangeEvent } from "react";
+import {
+  useMemo,
+  useState,
+  type FormEvent,
+  type ChangeEvent,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import type { LucideIcon } from "lucide-react";
@@ -8,10 +13,9 @@ import { jsPDF } from "jspdf";
 
 import {
   ArrowLeft,
-  Printer,
+  FileText,
   CreditCard,
   Clock,
-  FileText,
   Wallet,
   X,
 } from "lucide-react";
@@ -70,7 +74,6 @@ export default function InvoicePreview() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  // Fetch invoices from Django through React Query.
   const {
     data: invoices = [],
     isLoading,
@@ -78,7 +81,6 @@ export default function InvoicePreview() {
     refetch,
   } = useInvoices();
 
-  // Record payments through the Django payment API.
   const createPaymentMutation = useCreatePayment();
 
   const [showPayment, setShowPayment] = useState(false);
@@ -91,7 +93,6 @@ export default function InvoicePreview() {
 
   const typedInvoices = invoices as Invoice[];
 
-  // Find invoice using its formatted invoice number.
   const invoice = typedInvoices.find(
     (item) => String(item.id) === String(id)
   );
@@ -150,8 +151,6 @@ export default function InvoicePreview() {
     };
   }, [invoice, payments]);
 
-
-  // Loading state
   if (isLoading) {
     return (
       <DashboardLayout>
@@ -166,7 +165,6 @@ export default function InvoicePreview() {
     );
   }
 
-  // API error state
   if (isError) {
     return (
       <DashboardLayout>
@@ -193,7 +191,6 @@ export default function InvoicePreview() {
     );
   }
 
-  // Invoice not found
   if (!invoice) {
     return (
       <DashboardLayout>
@@ -231,7 +228,6 @@ export default function InvoicePreview() {
             ? "Partially Paid"
             : invoice.status || "Pending";
 
-  // Save payment through Django.
   const recordPayment = async (
     event: FormEvent<HTMLFormElement>
   ): Promise<void> => {
@@ -268,17 +264,11 @@ export default function InvoicePreview() {
 
     try {
       await createPaymentMutation.mutateAsync({
-        // Numeric PostgreSQL invoice ID, not invoice number.
         invoice: Number(invoice.backendId),
-
         amount,
-
         payment_date: paymentDate,
-
         payment_method: paymentMethod,
-
         reference: paymentReference.trim(),
-
         notes: "",
       });
 
@@ -290,7 +280,6 @@ export default function InvoicePreview() {
       setPaymentMethod("Bank Transfer");
       setPaymentDate(getLocalDate());
 
-      // Refresh invoice details from Django.
       await refetch();
     } catch (error: any) {
       console.error("Payment recording error:", error);
@@ -339,7 +328,9 @@ export default function InvoicePreview() {
     setPaymentReference(event.target.value);
   };
 
-
+  // ========================================
+  // DOWNLOAD PDF WITH SMART PAGE BREAKS
+  // ========================================
 
   const handleDownloadPDF = async (): Promise<void> => {
     const invoiceElement = document.querySelector<HTMLElement>(
@@ -356,10 +347,24 @@ export default function InvoicePreview() {
         id: "invoice-pdf",
       });
 
-      // Wait for fonts to finish loading.
       await document.fonts.ready;
 
-      // Capture the actual A4 invoice design.
+      // Wait for images to load before capturing.
+      const images = Array.from(
+        invoiceElement.querySelectorAll("img")
+      );
+
+      await Promise.all(
+        images.map((img) => {
+          if (img.complete) return Promise.resolve();
+
+          return new Promise<void>((resolve) => {
+            img.onload = () => resolve();
+            img.onerror = () => resolve();
+          });
+        })
+      );
+
       const canvas = await html2canvas(invoiceElement, {
         scale: 2,
         useCORS: true,
@@ -378,20 +383,72 @@ export default function InvoicePreview() {
       const pageWidth = 210;
       const pageHeight = 297;
 
-      // Calculate how many canvas pixels fit on one A4 page.
       const pagePixelHeight =
         (canvas.width * pageHeight) / pageWidth;
+
+      const rootRect = invoiceElement.getBoundingClientRect();
+
+      // Canvas pixels per displayed CSS pixel.
+      const pixelScale = canvas.width / rootRect.width;
+
+      const keepTogetherElements = Array.from(
+        invoiceElement.querySelectorAll<HTMLElement>(
+          '[data-pdf-keep-together="true"]'
+        )
+      ).sort(
+        (a, b) =>
+          a.getBoundingClientRect().top -
+          b.getBoundingClientRect().top
+      );
 
       let sourceY = 0;
       let pageNumber = 0;
 
       while (sourceY < canvas.height) {
-        const remainingHeight = canvas.height - sourceY;
+        let nextPageY = Math.min(
+          Math.floor(sourceY + pagePixelHeight),
+          canvas.height
+        );
+
+        // Check whether a marked section crosses this page boundary.
+        for (const element of keepTogetherElements) {
+          const rect = element.getBoundingClientRect();
+
+          const elementTop = Math.round(
+            (rect.top - rootRect.top) * pixelScale
+          );
+
+          const elementBottom = Math.round(
+            (rect.bottom - rootRect.top) * pixelScale
+          );
+
+          const crossesPage =
+            elementTop < nextPageY &&
+            elementBottom > nextPageY;
+
+          const sectionHeight = elementBottom - elementTop;
+
+          const sectionFitsOnPage =
+            sectionHeight <= pagePixelHeight;
+
+          if (
+            crossesPage &&
+            elementTop > sourceY &&
+            sectionFitsOnPage
+          ) {
+            nextPageY = elementTop;
+            break;
+          }
+        }
 
         const sourceHeight = Math.min(
-          pagePixelHeight,
-          remainingHeight
+          nextPageY - sourceY,
+          canvas.height - sourceY
         );
+
+        if (sourceHeight <= 0) {
+          throw new Error("Could not calculate PDF page boundaries.");
+        }
 
         const pageCanvas = document.createElement("canvas");
 
@@ -405,6 +462,7 @@ export default function InvoicePreview() {
         }
 
         context.fillStyle = "#ffffff";
+
         context.fillRect(
           0,
           0,
@@ -549,12 +607,12 @@ export default function InvoicePreview() {
 
           <span
             className={`rounded-full px-4 py-2 text-xs font-medium ${status === "Paid"
-              ? "bg-green-50 text-green-700"
-              : status === "Partially Paid"
-                ? "bg-amber-50 text-amber-700"
-                : status === "Overdue"
-                  ? "bg-red-50 text-red-700"
-                  : "bg-gray-100 text-gray-600"
+                ? "bg-green-50 text-green-700"
+                : status === "Partially Paid"
+                  ? "bg-amber-50 text-amber-700"
+                  : status === "Overdue"
+                    ? "bg-red-50 text-red-700"
+                    : "bg-gray-100 text-gray-600"
               }`}
           >
             {status}
@@ -566,13 +624,13 @@ export default function InvoicePreview() {
           <InvoicePreviewLayout invoice={invoice} />
         </div>
 
-
         {/* PAYMENT HISTORY */}
         <div className="rounded-2xl border border-[#ebe8e1] bg-white p-5">
           <div className="mb-5">
             <h2 className="font-serif text-xl text-[#171916]">
               Payment History
             </h2>
+
             <p className="mt-1 text-sm text-gray-400">
               All payments received for this invoice.
             </p>
@@ -632,7 +690,6 @@ export default function InvoicePreview() {
             </div>
           )}
         </div>
-
 
         {/* RECORD PAYMENT MODAL */}
         {showPayment && (

@@ -1,11 +1,14 @@
 
 from io import BytesIO
 from decimal import Decimal
+from zipfile import ZipFile, ZIP_DEFLATED
 from xml.sax.saxutils import escape
+import re
 
 from django.db import transaction
 from django.utils import timezone
-from django.http import FileResponse
+from django.utils.dateparse import parse_date
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics
@@ -75,15 +78,18 @@ class InvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Invoice.objects.filter(user=self.request.user)
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def download_invoice_pdf(request, pk):
-    invoice = get_object_or_404(
-        Invoice,
-        pk=pk,
-        user=request.user,
-    )
+def safe_filename(value):
+    """Make a safe filename for PDFs and ZIP folders."""
+    value = str(value or "Invoice")
+    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value)
+    return value.strip(" .") or "Invoice"
 
+
+def build_invoice_pdf(invoice):
+    """
+    Generate a PDF using the same ReportLab invoice layout
+    used by the existing single-invoice download.
+    """
     buffer = BytesIO()
 
     document = SimpleDocTemplate(
@@ -127,7 +133,7 @@ def download_invoice_pdf(request, pk):
     client = invoice.client_snapshot or {}
 
     def safe_text(value):
-        return escape(str(value or "—"))
+        return escape(str(value or "—")).replace("\n", "<br/>")
 
     def money(value):
         return f"₹{Decimal(str(value or 0)):,.2f}"
@@ -141,36 +147,24 @@ def download_invoice_pdf(request, pk):
                 f"<b>{safe_text(company_name)}</b>",
                 styles["Heading2"],
             ),
-            Paragraph(
-                "<b>INVOICE</b>",
-                styles["RightText"],
-            ),
+            Paragraph("<b>INVOICE</b>", styles["RightText"]),
         ],
         [
-            Paragraph(
-                safe_text(company.get("address")),
-                styles["SmallText"],
-            ),
+            Paragraph(safe_text(company.get("address")), styles["SmallText"]),
             Paragraph(
                 f"Invoice: {safe_text(invoice.invoice_number)}",
                 styles["RightText"],
             ),
         ],
         [
-            Paragraph(
-                safe_text(company.get("email")),
-                styles["SmallText"],
-            ),
+            Paragraph(safe_text(company.get("email")), styles["SmallText"]),
             Paragraph(
                 f"Date: {safe_text(invoice.invoice_date)}",
                 styles["RightText"],
             ),
         ],
         [
-            Paragraph(
-                safe_text(company.get("phone")),
-                styles["SmallText"],
-            ),
+            Paragraph(safe_text(company.get("phone")), styles["SmallText"]),
             Paragraph(
                 f"Due date: {safe_text(invoice.due_date)}",
                 styles["RightText"],
@@ -221,6 +215,7 @@ def download_invoice_pdf(request, pk):
         )
 
         quantity = Decimal(str(item.get("quantity") or 0))
+
         rate = Decimal(str(
             item.get("rate")
             or item.get("unitPrice")
@@ -302,8 +297,14 @@ def download_invoice_pdf(request, pk):
 
     for payment in invoice.payments or []:
         payment_data.append([
-            safe_text(payment.get("paymentDate") or payment.get("payment_date")),
-            safe_text(payment.get("paymentMethod") or payment.get("payment_method")),
+            safe_text(
+                payment.get("paymentDate")
+                or payment.get("payment_date")
+            ),
+            safe_text(
+                payment.get("paymentMethod")
+                or payment.get("payment_method")
+            ),
             safe_text(payment.get("reference")),
             money(payment.get("amount")),
         ])
@@ -349,12 +350,158 @@ def download_invoice_pdf(request, pk):
     document.build(story)
 
     buffer.seek(0)
+    return buffer.getvalue()
 
-    filename = f"{invoice.invoice_number}.pdf"
+
+def get_export_queryset(request):
+    """
+    Return the logged-in user's invoices filtered by optional dates.
+    Dates are inclusive and use invoice_date.
+    """
+    queryset = Invoice.objects.filter(
+        user=request.user
+    ).select_related("client").order_by(
+        "invoice_date",
+        "invoice_number",
+    )
+
+    from_value = request.query_params.get("from")
+    to_value = request.query_params.get("to")
+
+    if from_value:
+        from_date = parse_date(from_value)
+
+        if not from_date:
+            raise ValidationError({
+                "from": "Invalid date. Use YYYY-MM-DD."
+            })
+
+        queryset = queryset.filter(invoice_date__gte=from_date)
+
+    if to_value:
+        to_date = parse_date(to_value)
+
+        if not to_date:
+            raise ValidationError({
+                "to": "Invalid date. Use YYYY-MM-DD."
+            })
+
+        queryset = queryset.filter(invoice_date__lte=to_date)
+
+    if from_value and to_value:
+        if from_date > to_date:
+            raise ValidationError(
+                "The start date cannot be after the end date."
+            )
+
+    return queryset, from_value, to_value
+
+
+def create_invoice_zip(queryset, group_by_client=False):
+    """Create a ZIP containing the generated invoice PDFs."""
+    buffer = BytesIO()
+    used_names = set()
+
+    with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
+        for invoice in queryset:
+            invoice_filename = safe_filename(
+                invoice.invoice_number
+            ) + ".pdf"
+
+            if group_by_client:
+                if invoice.client:
+                    client_name = (
+                        invoice.client.name
+                    )
+                else:
+                    client_name = (
+                        (invoice.client_snapshot or {}).get("name")
+                        or "Unassigned"
+                    )
+
+                folder = safe_filename(client_name)
+                archive_filename = (
+                    f"{folder}/{invoice_filename}"
+                )
+            else:
+                archive_filename = invoice_filename
+
+            # Avoid duplicate ZIP paths.
+            original_name = archive_filename
+            counter = 2
+
+            while archive_filename.lower() in used_names:
+                if group_by_client:
+                    folder, filename = original_name.rsplit("/", 1)
+                    stem = filename[:-4]
+                    archive_filename = (
+                        f"{folder}/{stem}_{counter}.pdf"
+                    )
+                else:
+                    stem = original_name[:-4]
+                    archive_filename = f"{stem}_{counter}.pdf"
+
+                counter += 1
+
+            used_names.add(archive_filename.lower())
+
+            pdf_bytes = build_invoice_pdf(invoice)
+            archive.writestr(archive_filename, pdf_bytes)
+
+    buffer.seek(0)
+    return buffer
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def download_invoice_pdf(request, pk):
+    invoice = get_object_or_404(
+        Invoice,
+        pk=pk,
+        user=request.user,
+    )
+
+    pdf_buffer = BytesIO(build_invoice_pdf(invoice))
+
+    filename = safe_filename(invoice.invoice_number) + ".pdf"
 
     return FileResponse(
-        buffer,
+        pdf_buffer,
         as_attachment=True,
         filename=filename,
         content_type="application/pdf",
     )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def download_all_invoices_zip(request):
+    queryset, from_value, to_value = get_export_queryset(request)
+
+    if not queryset.exists():
+        raise ValidationError(
+            "No invoices were found for the selected date range."
+        )
+
+    zip_buffer = create_invoice_zip(
+        queryset,
+        group_by_client=True,
+    )
+
+    start_label = from_value or "all"
+    end_label = to_value or "all"
+
+    filename = (
+        f"INVORA_All_Clients_{start_label}_to_{end_label}.zip"
+    )
+
+    response = HttpResponse(
+        zip_buffer.getvalue(),
+        content_type="application/zip",
+    )
+
+    response["Content-Disposition"] = (
+        f'attachment; filename="{filename}"'
+    )
+
+    return response

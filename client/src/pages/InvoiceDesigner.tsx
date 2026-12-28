@@ -633,7 +633,14 @@ function ReadOnlyInvoiceBlock({
   );
 
   return (
-    <div style={wrapperStyle}>
+    <div
+      style={wrapperStyle}
+      data-pdf-keep-together={
+        kind === "totals" || kind === "payment"
+          ? "true"
+          : undefined
+      }
+    >
       {kind === "brand" && (
         <div
           className={`flex items-center justify-between gap-4 pb-5 ${showBrandBottomLine ? "border-b border-[#B49A72]/50" : ""
