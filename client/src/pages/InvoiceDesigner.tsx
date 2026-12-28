@@ -175,6 +175,7 @@ interface ReadOnlyInvoiceBlockProps extends InvoiceBlockProps {
 
 interface EditorToolbarProps {
   onSave: (serializedLayout: string) => void;
+  onSaveDraft: (serializedLayout: string) => void;
   saving: boolean;
   isEditing: boolean;
 }
@@ -1979,6 +1980,7 @@ function Toolbox() {
 
 function EditorToolbar({
   onSave,
+  onSaveDraft,
   saving,
   isEditing,
 }: EditorToolbarProps) {
@@ -1998,7 +2000,9 @@ function EditorToolbar({
     onSave(query.serialize());
   };
 
-
+  const handleSaveDraft = (): void => {
+    onSaveDraft(query.serialize());
+  };
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#171916]/10 bg-white p-4">
@@ -2041,6 +2045,15 @@ function EditorToolbar({
 
         <button
           type="button"
+          onClick={handleSaveDraft}
+          disabled={saving}
+          className="rounded-lg border border-[#B49A72] px-4 py-2.5 text-sm text-[#171916] hover:bg-[#B49A72]/10 disabled:opacity-50"
+        >
+          {saving ? "Saving..." : "Save as Draft"}
+        </button>
+
+        <button
+          type="button"
           onClick={handleSaveInvoice}
           disabled={saving}
           className="flex items-center gap-2 rounded-lg bg-[#171916] px-4 py-2.5 text-sm text-white hover:bg-[#34362F] disabled:opacity-50"
@@ -2057,7 +2070,6 @@ function EditorToolbar({
     </div>
   );
 }
-
 /* ========================================
    MAIN DESIGNER CONTENT
 ======================================== */
@@ -2214,30 +2226,21 @@ function InvoiceDesignerContent({
   /* ========================================
      SAVE INVOICE TO DJANGO API
   ======================================== */
+
   const saveInvoice = async (
     serializedLayout: string,
+    saveAsDraft = false,
   ): Promise<void> => {
     if (saving) return;
 
-    if (!selectedClient) {
-      toast.error("Select a client directly on the invoice.");
-      return;
-    }
-
-    const selectedClientId = Number(getClientId(selectedClient));
-
-    if (!Number.isInteger(selectedClientId) || selectedClientId <= 0) {
-      toast.error("The selected client is invalid. Please select again.");
-      return;
-    }
-
+    // Dates are required by the Django model, even for Drafts.
     if (!draft.invoiceDate) {
       toast.error("Enter the invoice date.");
       return;
     }
 
     if (!draft.dueDate) {
-      toast.error("Enter the due date on the invoice.");
+      toast.error("Enter the due date.");
       return;
     }
 
@@ -2246,53 +2249,72 @@ function InvoiceDesignerContent({
       return;
     }
 
-    if (
-      !draft.items.length ||
-      draft.items.some((item) => !String(item.description || "").trim())
-    ) {
-      toast.error("Please complete every item description.");
-      return;
-    }
+    // Full validation is required only when creating/finalizing an invoice.
+    if (!saveAsDraft) {
+      if (!selectedClient) {
+        toast.error("Select a client directly on the invoice.");
+        return;
+      }
 
-    if (
-      draft.items.some(
-        (item) =>
-          !Number.isFinite(Number(item.quantity)) ||
-          Number(item.quantity) <= 0 ||
-          !Number.isFinite(Number(item.rate)) ||
-          Number(item.rate) < 0 ||
-          !Number.isFinite(Number(item.taxRate)) ||
-          Number(item.taxRate) < 0,
-      )
-    ) {
-      toast.error("Check your quantities, rates and tax values.");
-      return;
-    }
+      const selectedClientId = Number(getClientId(selectedClient));
 
-    if (totals.grandTotal <= 0) {
-      toast.error("Invoice total must be greater than zero.");
-      return;
-    }
+      if (!Number.isInteger(selectedClientId) || selectedClientId <= 0) {
+        toast.error("The selected client is invalid. Please select again.");
+        return;
+      }
 
-    if (
-      draft.discountType === "percentage" &&
-      Number(draft.discount) > 100
-    ) {
-      toast.error("Percentage discount cannot exceed 100%.");
-      return;
-    }
+      if (
+        !draft.items.length ||
+        draft.items.some((item) => !String(item.description || "").trim())
+      ) {
+        toast.error("Please complete every item description.");
+        return;
+      }
 
-    if (
-      draft.discountType === "fixed" &&
-      Number(draft.discount) > subtotal
-    ) {
-      toast.error("Discount cannot exceed the subtotal.");
-      return;
+      if (
+        draft.items.some(
+          (item) =>
+            !Number.isFinite(Number(item.quantity)) ||
+            Number(item.quantity) <= 0 ||
+            !Number.isFinite(Number(item.rate)) ||
+            Number(item.rate) < 0 ||
+            !Number.isFinite(Number(item.taxRate)) ||
+            Number(item.taxRate) < 0,
+        )
+      ) {
+        toast.error("Check your quantities, rates and tax values.");
+        return;
+      }
+
+      if (totals.grandTotal <= 0) {
+        toast.error("Invoice total must be greater than zero.");
+        return;
+      }
+
+      if (
+        draft.discountType === "percentage" &&
+        Number(draft.discount) > 100
+      ) {
+        toast.error("Percentage discount cannot exceed 100%.");
+        return;
+      }
+
+      if (
+        draft.discountType === "fixed" &&
+        Number(draft.discount) > subtotal
+      ) {
+        toast.error("Discount cannot exceed the subtotal.");
+        return;
+      }
     }
 
     setSaving(true);
 
     try {
+      const selectedClientId = selectedClient
+        ? Number(getClientId(selectedClient))
+        : null;
+
       const existingPaid = invoiceToEdit
         ? Number(invoiceToEdit.amountPaid ?? invoiceToEdit.paidAmount ?? 0)
         : 0;
@@ -2305,18 +2327,20 @@ function InvoiceDesignerContent({
 
       const balance = Math.max(0, totals.grandTotal - existingPaid);
 
-      let status = "Pending";
+      let status = "Draft";
 
-      if (invoiceToEdit?.status === "Draft") {
-        status = "Draft";
-      } else if (invoiceToEdit?.status === "Cancelled") {
-        status = "Cancelled";
-      } else if (totals.grandTotal > 0 && balance <= 0) {
-        status = "Paid";
-      } else if (existingPaid > 0) {
-        status = "Partially Paid";
-      } else if (draft.dueDate < getLocalDate()) {
-        status = "Overdue";
+      if (!saveAsDraft) {
+        if (invoiceToEdit?.status === "Cancelled") {
+          status = "Cancelled";
+        } else if (totals.grandTotal > 0 && balance <= 0) {
+          status = "Paid";
+        } else if (existingPaid > 0) {
+          status = "Partially Paid";
+        } else if (draft.dueDate < getLocalDate()) {
+          status = "Overdue";
+        } else {
+          status = "Pending";
+        }
       }
 
       const currentLayout = serializedLayout || savedDesign;
@@ -2325,9 +2349,8 @@ function InvoiceDesignerContent({
         invoiceType: invoiceToEdit?.invoiceType || "Standard",
 
         clientId: selectedClientId,
-        selectedClient: { ...selectedClient },
+        selectedClient: selectedClient ? { ...selectedClient } : {},
 
-        // Save company details as this invoice's own snapshot.
         company: { ...draft.company },
 
         invoiceDate: draft.invoiceDate,
@@ -2336,14 +2359,14 @@ function InvoiceDesignerContent({
 
         items: draft.items.map((item) => ({
           ...item,
-          quantity: Number(item.quantity),
-          rate: Number(item.rate),
-          taxRate: Number(item.taxRate),
+          quantity: Number(item.quantity || 0),
+          rate: Number(item.rate || 0),
+          taxRate: Number(item.taxRate || 0),
         })),
 
         subtotal: totals.subtotal,
         discountType: draft.discountType,
-        discount: Number(draft.discount),
+        discount: Number(draft.discount || 0),
         discountAmount: totals.discountAmount,
         taxableAmount: totals.taxableAmount,
         taxAmount: totals.taxAmount,
@@ -2367,6 +2390,8 @@ function InvoiceDesignerContent({
         },
       };
 
+      let savedInvoice;
+
       if (invoiceToEdit) {
         if (!invoiceToEdit.backendId) {
           throw new Error(
@@ -2374,27 +2399,31 @@ function InvoiceDesignerContent({
           );
         }
 
-        const updatedInvoice = await updateInvoice(
+        savedInvoice = await updateInvoice(
           Number(invoiceToEdit.backendId),
           invoiceData,
         );
-
-        toast.success("Invoice updated successfully!");
-
-        navigate(`/invoices/${updatedInvoice.id}`);
       } else {
-        const newInvoice = await createInvoice(invoiceData);
+        savedInvoice = await createInvoice(invoiceData);
 
-        if (!newInvoice?.id || !newInvoice?.backendId) {
+        if (!savedInvoice?.id || !savedInvoice?.backendId) {
           throw new Error(
             "Invoice was saved, but the server did not return its invoice details.",
           );
         }
-
-        toast.success("Invoice created successfully!");
-
-        navigate(`/invoices/${newInvoice.id}`);
       }
+
+      toast.success(
+        saveAsDraft
+          ? "Draft saved successfully!"
+          : invoiceToEdit?.status === "Draft"
+            ? "Draft finalized successfully!"
+            : invoiceToEdit
+              ? "Invoice updated successfully!"
+              : "Invoice created successfully!",
+      );
+
+      navigate(`/invoices/${savedInvoice.id}`);
     } catch (error: any) {
       console.error("Invoice save error:", error);
 
@@ -2471,7 +2500,8 @@ function InvoiceDesignerContent({
 
         <Editor resolver={{ InvoicePage, InvoiceBlock }}>
           <EditorToolbar
-            onSave={saveInvoice}
+            onSave={(layout) => saveInvoice(layout, false)}
+            onSaveDraft={(layout) => saveInvoice(layout, true)}
             saving={saving}
             isEditing={Boolean(invoiceToEdit)}
           />

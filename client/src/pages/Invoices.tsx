@@ -25,6 +25,7 @@ import { Button } from "../components/ui/button";
 import {
   useInvoices,
   useDeleteInvoice,
+  useUpdateInvoice,
 } from "../features/invoices/hooks/useInvoices";
 
 import { invoicePdfService } from "../features/invoices/services/invoice-pdf.service";
@@ -211,7 +212,6 @@ const downloadPdfBlob = (blob: Blob, filename: string): void => {
   }, 1000);
 };
 
-// Reusable local skeleton
 function Skeleton({ className = "" }: { className?: string }) {
   return (
     <div
@@ -220,7 +220,6 @@ function Skeleton({ className = "" }: { className?: string }) {
   );
 }
 
-// Invoice page loading design
 function InvoicesSkeleton() {
   return (
     <div className="min-h-screen space-y-8 pb-10">
@@ -309,6 +308,7 @@ export default function Invoices() {
   } = useInvoices();
 
   const deleteInvoiceMutation = useDeleteInvoice();
+  const updateInvoiceMutation = useUpdateInvoice();
 
   const typedInvoices = invoices as unknown as InvoiceRecord[];
 
@@ -397,6 +397,95 @@ export default function Invoices() {
     } finally {
       setDownloadingInvoiceId(null);
     }
+  };
+
+  // Cancel an unpaid invoice without deleting its database record.
+  const handleCancelInvoice = (invoice: InvoiceRecord): void => {
+    if (getStatus(invoice) === "Cancelled") {
+      toast.error("This invoice is already cancelled.");
+      return;
+    }
+
+    if (getPaidAmount(invoice) > 0) {
+      toast.error(
+        "Invoices with recorded payments cannot be cancelled. Review the payment first.",
+      );
+      return;
+    }
+
+    toast(
+      (t) => (
+        <div className="w-[340px] rounded-2xl border border-[#E9E7E0] bg-[#FDFCF9] p-5 shadow-xl">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50">
+              <XCircle size={19} className="text-red-600" />
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold text-[#171916]">
+                Cancel Invoice?
+              </h3>
+
+              <p className="mt-1 text-xs leading-5 text-[#85877F]">
+                Are you sure you want to cancel invoice{" "}
+                <span className="font-semibold text-[#171916]">
+                  {invoice.id}
+                </span>
+                ? The invoice will remain in your records with Cancelled status.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              onClick={() => toast.dismiss(t.id)}
+              className="rounded-lg border border-[#E9E7E0] px-4 py-2 text-xs font-medium text-[#55574F] hover:bg-[#F7F6F2]"
+            >
+              Keep Invoice
+            </button>
+
+            <button
+              onClick={() => {
+                toast.dismiss(t.id);
+
+                updateInvoiceMutation.mutate(
+                  {
+                    backendId: invoice.backendId,
+                    data: { status: "Cancelled" },
+                  },
+                  {
+                    onSuccess: () => {
+                      toast.success("Invoice cancelled successfully!");
+                    },
+                    onError: (error: any) => {
+                      console.error("Invoice cancellation failed:", error);
+                      toast.error(
+                        error?.response?.data?.detail ||
+                        "Unable to cancel invoice.",
+                      );
+                    },
+                  },
+                );
+              }}
+              disabled={updateInvoiceMutation.isPending}
+              className="rounded-lg bg-[#A94442] px-4 py-2 text-xs font-medium text-white hover:bg-[#913936] disabled:opacity-50"
+            >
+              Yes, Cancel Invoice
+            </button>
+          </div>
+        </div>
+      ),
+      {
+        duration: Infinity,
+        position: "top-center",
+        style: {
+          background: "transparent",
+          boxShadow: "none",
+          padding: 0,
+          maxWidth: "none",
+        },
+      },
+    );
   };
 
   const handleDelete = (invoice: InvoiceRecord): void => {
@@ -761,6 +850,22 @@ export default function Invoices() {
                               ) : (
                                 <Download size={15} />
                               )}
+                            </Button>
+
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleCancelInvoice(invoice)}
+                              disabled={
+                                updateInvoiceMutation.isPending ||
+                                status === "Cancelled" ||
+                                paid > 0
+                              }
+                              title="Cancel invoice"
+                              className="border-[#EAE8E0] text-[#A94442] hover:border-red-200 hover:bg-red-50"
+                            >
+                              <XCircle size={15} />
                             </Button>
 
                             <Button

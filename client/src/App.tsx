@@ -8,6 +8,7 @@ const Login = lazy(() => import("./pages/Login"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Clients = lazy(() => import("./pages/Clients"));
 const Invoices = lazy(() => import("./pages/Invoices"));
+const Drafts = lazy(() => import("./pages/Drafts"));
 const InvoicePreview = lazy(() => import("./pages/InvoicePreview"));
 const InvoiceDesigner = lazy(() => import("./pages/InvoiceDesigner"));
 const Payments = lazy(() => import("./pages/Payments"));
@@ -108,6 +109,12 @@ function App() {
           <Route
             path="/invoices"
             element={protectedPage(<Invoices />)}
+          />
+
+          {/* Draft invoices */}
+          <Route
+            path="/invoices/drafts"
+            element={protectedPage(<Drafts />)}
           />
 
           <Route

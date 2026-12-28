@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Users,
   FileText,
+  FileEdit,
   CreditCard,
   ChartNoAxesCombined,
   Settings,
@@ -31,6 +32,7 @@ const navigation: NavigationItem[] = [
   { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { name: "Clients", path: "/clients", icon: Users },
   { name: "Invoices", path: "/invoices", icon: FileText },
+  { name: "Drafts", path: "/invoices/drafts", icon: FileEdit },
   { name: "Payments", path: "/payments", icon: CreditCard },
   { name: "Reports", path: "/reports", icon: ChartNoAxesCombined },
 ];
@@ -122,8 +124,8 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                   <>
                     <span
                       className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${isActive
-                          ? "bg-[#B49A72]/15 text-[#D8C7A4]"
-                          : "text-[#B7B4AA] group-hover:text-[#F7F6F2]"
+                        ? "bg-[#B49A72]/15 text-[#D8C7A4]"
+                        : "text-[#B7B4AA] group-hover:text-[#F7F6F2]"
                         }`}
                     >
                       <Icon size={17} strokeWidth={1.8} />
@@ -155,8 +157,8 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
               <>
                 <span
                   className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${isActive
-                      ? "bg-[#B49A72]/15 text-[#D8C7A4]"
-                      : "text-[#B7B4AA] group-hover:text-[#F7F6F2]"
+                    ? "bg-[#B49A72]/15 text-[#D8C7A4]"
+                    : "text-[#B7B4AA] group-hover:text-[#F7F6F2]"
                     }`}
                 >
                   <Settings size={17} strokeWidth={1.8} />
