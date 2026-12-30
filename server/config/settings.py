@@ -193,12 +193,17 @@ SPECTACULAR_SETTINGS = {
 # CORS - REACT FRONTEND CONNECTION
 # --------------------------------------------------
 
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "6b58081v-8000.inc1.devtunnels.ms",
+]
+
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://localhost:5174",
-    "https://jp4bmfcf-5173.inc1.devtunnels.ms",
+    "https://6b58081v-5173.inc1.devtunnels.ms",
 ]
-
 CORS_ALLOW_CREDENTIALS = True
 
 

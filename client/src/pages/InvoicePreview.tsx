@@ -10,7 +10,7 @@ import toast from "react-hot-toast";
 import type { LucideIcon } from "lucide-react";
 import html2canvas from "html2canvas-pro";
 import { jsPDF } from "jspdf";
-
+import { downloadWithHistoryPrompt } from "./downloadWithHistoryPrompt";
 import {
   ArrowLeft,
   FileText,
@@ -561,12 +561,8 @@ export default function InvoicePreview() {
               Record Payment
             </button>
 
-            <button
-              type="button"
-              onClick={handleDownloadPDF}
-              className="flex items-center gap-2 rounded-xl border border-[#dedbd4] bg-white px-4 py-2.5 text-sm hover:bg-[#f7f5f0]"
-            >
-              <FileText size={16} />
+
+            <button onClick={() => downloadWithHistoryPrompt(() => handleDownloadPDF())}>
               Download PDF
             </button>
           </div>
@@ -607,12 +603,12 @@ export default function InvoicePreview() {
 
           <span
             className={`rounded-full px-4 py-2 text-xs font-medium ${status === "Paid"
-                ? "bg-green-50 text-green-700"
-                : status === "Partially Paid"
-                  ? "bg-amber-50 text-amber-700"
-                  : status === "Overdue"
-                    ? "bg-red-50 text-red-700"
-                    : "bg-gray-100 text-gray-600"
+              ? "bg-green-50 text-green-700"
+              : status === "Partially Paid"
+                ? "bg-amber-50 text-amber-700"
+                : status === "Overdue"
+                  ? "bg-red-50 text-red-700"
+                  : "bg-gray-100 text-gray-600"
               }`}
           >
             {status}

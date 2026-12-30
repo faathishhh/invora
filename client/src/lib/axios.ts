@@ -4,11 +4,17 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
-const isPublicTunnel =
-  window.location.hostname === "jp4bmfcf-5173.inc1.devtunnels.ms";
+// Automatically detect Microsoft Dev Tunnels
+const hostname = window.location.hostname;
+const isDevTunnel = hostname.endsWith(".devtunnels.ms");
 
-const API_BASE_URL = isPublicTunnel
-  ? "https://jp4bmfcf-8000.inc1.devtunnels.ms/api/"
+const backendHostname = hostname.replace(
+  /-5173(?=\.|$)/,
+  "-8000",
+);
+
+const API_BASE_URL = isDevTunnel
+  ? `https://${backendHostname}/api/`
   : "http://127.0.0.1:8000/api/";
 
 const api = axios.create({
