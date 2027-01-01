@@ -74,3 +74,19 @@ class InvoiceSerializer(serializers.ModelSerializer):
             })
 
         return attrs
+
+
+class InvoiceListSerializer(InvoiceSerializer):
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+
+        company_snapshot = data.get("company_snapshot")
+
+        if isinstance(company_snapshot, dict):
+            company_snapshot = company_snapshot.copy()
+            company_snapshot.pop("logo", None)
+
+            data["company_snapshot"] = company_snapshot
+
+        return data

@@ -4,6 +4,8 @@ Django settings for INVORA project.
 """
 
 from pathlib import Path
+from datetime import timedelta
+
 from decouple import config, Csv
 
 
@@ -24,9 +26,13 @@ DEBUG = config("DEBUG", default=True, cast=bool)
 
 ALLOWED_HOSTS = config(
     "ALLOWED_HOSTS",
-    default="localhost,127.0.0.1,jp4bmfcf-8000.inc1.devtunnels.ms",
+    default="localhost,127.0.0.1,invoice.vattoli.space,serverinvoice.vattoli.space",
     cast=Csv(),
 )
+
+# HTTPS support behind reverse proxy
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 
 # --------------------------------------------------
 # APPLICATIONS
@@ -40,18 +46,17 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
 
-    # Third-party apps
     "rest_framework",
     "corsheaders",
     "drf_spectacular",
 
-    # INVORA apps
     "accounts",
     "clients",
     "invoices",
     "payments",
     "business",
 ]
+
 
 # --------------------------------------------------
 # MIDDLEWARE
@@ -60,9 +65,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
-
     "corsheaders.middleware.CorsMiddleware",
-
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -156,11 +159,9 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
-
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
@@ -168,8 +169,6 @@ REST_FRAMEWORK = {
 # --------------------------------------------------
 # JWT SETTINGS
 # --------------------------------------------------
-
-from datetime import timedelta
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
@@ -193,18 +192,23 @@ SPECTACULAR_SETTINGS = {
 # CORS - REACT FRONTEND CONNECTION
 # --------------------------------------------------
 
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    "6b58081v-8000.inc1.devtunnels.ms",
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:5176",
+    "http://127.0.0.1:5176",
+    "https://invoice.vattoli.space",
 ]
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://localhost:5174",
-    "https://6b58081v-5173.inc1.devtunnels.ms",
-]
 CORS_ALLOW_CREDENTIALS = True
+
+
+# --------------------------------------------------
+# CSRF TRUSTED ORIGINS
+# --------------------------------------------------
+
+CSRF_TRUSTED_ORIGINS = [
+    "https://invoice.vattoli.space",
+    "https://serverinvoice.vattoli.space",
+]
 
 
 # --------------------------------------------------
@@ -245,7 +249,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # FILE UPLOAD LIMITS
 # --------------------------------------------------
 
-# Allow larger invoice requests, including Base64 company logos
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760
 
-FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760

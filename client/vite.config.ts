@@ -9,9 +9,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
   },
+
+  server: {
+  host: "0.0.0.0",
+  port: 5176,
+  strictPort: true,
+  allowedHosts: [
+    "invoice.vattoli.space",
+  ],
+
+  proxy: {
+    "/api": {
+      target: "http://127.0.0.1:8007",
+      changeOrigin: true,
+      secure: false,
+    },
+  },
+},
 });

@@ -33,9 +33,17 @@ from .models import Invoice
 from .serializers import InvoiceSerializer
 
 
+
 class InvoiceListCreateView(generics.ListCreateAPIView):
     serializer_class = InvoiceSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.request.method == "GET":
+            from .serializers import InvoiceListSerializer
+            return InvoiceListSerializer
+
+        return InvoiceSerializer
 
     def get_queryset(self):
         return Invoice.objects.filter(user=self.request.user)

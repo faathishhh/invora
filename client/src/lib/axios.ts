@@ -4,28 +4,30 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
-// Automatically detect Microsoft Dev Tunnels
+// Backend configuration
 const hostname = window.location.hostname;
 const isDevTunnel = hostname.endsWith(".devtunnels.ms");
 
 const backendHostname = hostname.replace(
-  /-5173(?=\.|$)/,
-  "-8000",
+  /-5176(?=\.|$)/,
+  "-8007",
 );
 
 const API_BASE_URL = isDevTunnel
   ? `https://${backendHostname}/api/`
-  : "http://127.0.0.1:8000/api/";
+  : import.meta.env.VITE_API_BASE_URL || "/api/";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
+  timeout: 30000,
 });
 
 const refreshApi = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 30000,
 });
 
 interface RefreshResponse {
@@ -52,6 +54,7 @@ const saveAccessToken = (access: string) => {
   }
 };
 
+// Attach JWT access token
 api.interceptors.request.use((config) => {
   const accessToken = getAccessToken();
 
@@ -62,6 +65,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Automatically refresh expired access tokens
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
