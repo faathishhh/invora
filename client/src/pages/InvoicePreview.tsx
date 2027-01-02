@@ -23,7 +23,7 @@ import {
 import DashboardLayout from "../layouts/DashboardLayout";
 import { InvoicePreviewLayout } from "./InvoiceDesigner";
 
-import { useInvoices } from "../features/invoices/hooks/useInvoices";
+import { useInvoices, useInvoice } from "../features/invoices/hooks/useInvoices";
 import { useCreatePayment } from "../features/payments/hooks/usePayments";
 
 import type { Invoice } from "../features/invoices/types/invoice.types";
@@ -96,6 +96,7 @@ export default function InvoicePreview() {
   const invoice = typedInvoices.find(
     (item) => String(item.id) === String(id)
   );
+  const detail = useInvoice(invoice?.backendId ?? 0);
 
   const payments = Array.isArray(invoice?.payments)
     ? invoice.payments
@@ -617,7 +618,16 @@ export default function InvoicePreview() {
 
         {/* INVOICE PREVIEW */}
         <div className="invoice-print-area mx-auto w-full min-w-0">
-          <InvoicePreviewLayout invoice={invoice} />
+          {detail.data ? (
+            <InvoicePreviewLayout
+              key={detail.data.updatedAt}
+              invoice={{ ...invoice, company: detail.data.company, design: detail.data.design }}
+            />
+          ) : (
+            <p className="py-10 text-center text-sm">
+              {detail.isError ? "Could not load the preview." : "Loading preview..."}
+            </p>
+          )}
         </div>
 
         {/* PAYMENT HISTORY */}

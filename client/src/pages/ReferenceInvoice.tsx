@@ -7,9 +7,9 @@ export const REF_KINDS = ["brand", "details", "table", "totals", "payment", "not
 export const getInvoiceNumber = (inv: any): string =>
   String(
     inv?.invoiceNumber ||
-      inv?.invoice_number ||
-      (String(inv?.id ?? "") !== String(inv?.backendId ?? "") ? inv?.id : "") ||
-      "",
+    inv?.invoice_number ||
+    (String(inv?.id ?? "") !== String(inv?.backendId ?? "") ? inv?.id : "") ||
+    "",
   );
 
 const num = (v: unknown, d = 0) =>
@@ -81,11 +81,22 @@ const field = (
     <span style={style}>{value}</span>
   );
 
+/* A line that can be selected, moved, resized, coloured, thickened or hidden */
+const Rule = ({ k, at, v, color = "#77787a" }: { k: string; at: CSSProperties; v?: boolean; color?: string }) => (
+  <div style={{ position: "absolute", zIndex: 5, ...(v ? { width: 8 } : { height: 13 }), ...at, ...(!v && at.top !== undefined ? { top: Number(at.top) - 5 } : {}) }}>
+    <El k={k} style={{ display: "block", color, ...(v ? { width: 8, height: "100%" } : { width: "100%", height: 13 }) }}>
+      <span style={v
+        ? { display: "block", height: "100%", marginLeft: 4, borderLeft: "var(--line, 1.5px) solid currentColor" }
+        : { display: "block", marginTop: 5, borderTop: "var(--line, 1.5px) solid currentColor" }} />
+    </El>
+  </div>
+);
+
 /* Continuous vertical column lines */
 const ColumnLines = ({ cols }: { cols: number[] }) => (
   <>
-    {[794 - cols[0] - cols[1] - cols[2], 794 - cols[1] - cols[2], 794 - cols[2]].map((left) => (
-      <span key={left} style={{ position: "absolute", top: 0, bottom: 0, left, borderLeft: RULE }} />
+    {[794 - cols[0] - cols[1] - cols[2], 794 - cols[1] - cols[2], 794 - cols[2]].map((left, n) => (
+      <Rule key={n} k={`vline${n}`} v at={{ top: 0, bottom: 0, left: left - 4 }} />
     ))}
   </>
 );
@@ -96,7 +107,7 @@ export function ReferenceSection(props: Props) {
     <ElContext.Provider value={{ nodeId: id, els, editing: Boolean(props.edit) }}>
       <div className="ref-section">
         <style>{SECTION_CSS}</style>
-        <Body {...props} />
+        <El k="section" style={{ display: "block" }}><Body {...props} /></El>
       </div>
     </ElContext.Provider>
   );
@@ -163,15 +174,23 @@ function Body({ kind, draft, edit, lines = {} }: Props) {
           )}</El>
           <div style={{ display: "flex", gap: 6 }}><span style={{ whiteSpace: "nowrap" }}>{L("gstLabel", "GSTIN/UIN:")}</span>{co_("taxNumber", "GSTIN")}</div>
         </div>
-        <div style={{ position: "absolute", left: 483, top: 154, width: 270, display: "grid", gridTemplateColumns: "119px 42px 1fr", rowGap: 30, alignItems: "center", fontSize: 13.5, ...base, lineHeight: "22px" }}>
-          <span>{L("numLabel", "Invoice Number")}</span><span>:</span>
+        <div style={{ position: "absolute", zIndex: 10, left: 483, top: 154, width: 270 }}>
+        <El k="invoice.group" style={{ display: "block" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 30, fontSize: 13.5, ...base, lineHeight: "22px" }}>
+          <El k="invoice.numberRow" style={{ display: "block" }}><div style={{ display: "grid", gridTemplateColumns: "119px 42px 1fr", alignItems: "center" }}>
+          <span>{L("numLabel", "Invoice Number")}</span><span>{L("numColon", ":")}</span>
           <El k={"invoice.number"}><b style={{ ...head, fontSize: draft.invoiceNumber ? 19 : 11 }}>{draft.invoiceNumber || "Generated when saved"}</b></El>
-          <span>{L("dateLabel", "Invoice Date")}</span><span>:</span>
+          </div></El>
+          <El k="invoice.dateRow" style={{ display: "block" }}><div style={{ display: "grid", gridTemplateColumns: "119px 42px 1fr", alignItems: "center" }}>
+          <span>{L("dateLabel", "Invoice Date")}</span><span>{L("dateColon", ":")}</span>
           <El k={"invoice.date"}><span style={{ fontSize: 15 }}>
             {edit ? field(draft.invoiceDate, (v) => edit.draft("invoiceDate", v), "", {}, "date") : date(draft.invoiceDate)}
           </span></El>
+          </div></El>
         </div>
-        {on("showBrandBottomLine") && <span style={{ position: "absolute", left: 0, bottom: 5, width: 364, borderTop: RULE }} />}
+        </El>
+        </div>
+        {on("showBrandBottomLine") && <Rule k="brand.line" at={{ left: 0, bottom: -1, width: 364 }} />}
       </div>
     );
 
@@ -205,10 +224,15 @@ function Body({ kind, draft, edit, lines = {} }: Props) {
   if (kind === "table")
     return (
       <div style={{ ...base, fontSize: 14.5 }}>
-        <div style={{ display: "grid", gridTemplateColumns: COLS, height: 44, lineHeight: "48px", background: HEAD }}>
-          <span style={{ paddingLeft: 108 }}>{L("particulars", "Particulars")}</span>
-          {["Nos", "HSN/SAC", "Amount"].map((h) => (
-            <span key={h} style={{ borderLeft: "2px solid white", ...(h === "Amount" ? { paddingLeft: 41 } : { textAlign: "center" }) }}>{L(h, h)}</span>
+        <div style={{ display: "grid", gridTemplateColumns: COLS, height: 44, lineHeight: "48px", position: "relative" }}>
+          <div style={{ position: "absolute", inset: 0 }}>
+            <El k="table.headerBg" style={{ display: "block", width: "100%", height: "100%", backgroundColor: HEAD }}><span /></El>
+          </div>
+          <span style={{ paddingLeft: 108, position: "relative", pointerEvents: "none" }}><span style={{ pointerEvents: "auto" }}>{L("particulars", "Particulars")}</span></span>
+          {["Nos", "HSN/SAC", "Amount"].map((h, n) => (
+            <span key={h} style={{ position: "relative", pointerEvents: "none", ...(h === "Amount" ? { paddingLeft: 41 } : { textAlign: "center" }) }}>
+              <span style={{ pointerEvents: "auto" }}><Rule k={`header.vline${n}`} v color="#ffffff" at={{ top: 0, bottom: 0, left: -4 }} />{L(h, h)}</span>
+            </span>
           ))}
         </div>
         <div style={{ position: "relative", minHeight: 310, paddingTop: 40 }}>
@@ -285,17 +309,20 @@ function Body({ kind, draft, edit, lines = {} }: Props) {
           {row(L("cgst", `CGST${half}`), num(t.taxAmount / 2, 2), "cgst.value")}
           {row(L("sgst", `SGST${half}`), num(t.taxAmount / 2, 2), "sgst.value")}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "472px 132px 190px", height: 39, lineHeight: "34px", borderTop: on("showTotalsTopLine") ? RULE : "none", borderBottom: on("showGrandTotalLine") ? RULE : "none" }}>
+        <div style={{ position: "relative", display: "grid", gridTemplateColumns: "472px 132px 190px", height: 39, lineHeight: "34px" }}>
+          {on("showTotalsTopLine") && <Rule k="total.topLine" at={{ left: 0, top: 0, width: 794 }} />}
+          {on("showGrandTotalLine") && <Rule k="total.bottomLine" at={{ left: 0, bottom: -7, width: 794 }} />}
           <span /><span style={{ paddingLeft: 31 }}>{L("total", "Total")}</span>
           <span style={{ textAlign: "right", paddingRight: 77 }}><El k={"total.value"}>₹ {num(t.grandTotal, 2)}</El></span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "434px 1fr", minHeight: 79, borderBottom: "1.5px solid #b5b6b8" }}>
+        <div style={{ position: "relative", display: "grid", gridTemplateColumns: "434px 1fr", minHeight: 79 }}>
+          <Rule k="words.line" color="#b5b6b8" at={{ left: 0, bottom: -6, width: 794 }} />
           <div style={{ textAlign: "center", paddingTop: 12 }}>
             <div style={{ fontSize: 13 }}>{L("wordsLabel", "Amount Chargeable (in words)")}</div>
             <div style={{ fontSize: 11.3, marginTop: 8 }}><El k={"total.words"}>{inWords(t.grandTotal)}</El></div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "169px 1fr 114px", paddingTop: 33, paddingLeft: 18 }}>
-            <span>{L("due", "Amount Due (INR)")}</span><span>:</span><span><El k={"due.value"}>₹{num(draft.balance, 2)}</El></span>
+            <span>{L("due", "Amount Due (INR)")}</span><span>{L("dueColon", ":")}</span><span><El k={"due.value"}>₹{num(draft.balance, 2)}</El></span>
           </div>
         </div>
       </div>
@@ -324,15 +351,16 @@ function Body({ kind, draft, edit, lines = {} }: Props) {
   const bank = [["Bank Name", "bankName"], ["A/c NO", "accountNumber"], ["Branch", "branch"], ["IFSC", "ifscCode"], ["UPI", "upiId"]];
   return (
     <div style={{ ...base, fontSize: 12.3 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "440px 1fr", minHeight: 108, borderBottom: "1.5px solid #b5b6b8" }}>
+      <div style={{ position: "relative", display: "grid", gridTemplateColumns: "440px 1fr", minHeight: 108 }}>
+        <Rule k="bank.line" color="#b5b6b8" at={{ left: 0, bottom: -6, width: 794 }} />
         <div style={{ paddingLeft: 68, paddingTop: 5 }}>
-          <div style={{ ...head, fontStyle: "italic", fontSize: 13, width: 178, borderBottom: on("showPaymentTopLine") ? "1px solid #999" : "none" }}>{L("bankTitle", "Bank Details")}</div>
+          <div style={{ ...head, fontStyle: "italic", fontSize: 13, width: 178, position: "relative" }}>{L("bankTitle", "Bank Details")}{on("showPaymentTopLine") && <Rule k="bankTitle.line" color="#999999" at={{ left: 0, bottom: -7, width: 178 }} />}</div>
           <div style={{ paddingLeft: 4, paddingTop: 8, lineHeight: "13px" }}>
             <div>{co_("accountName", "Account name")}</div>
             {bank.filter(([, k]) => co[k] || (edit && k !== "branch")).map(([label, k]) => (
-              <div key={k} style={{ display: "grid", gridTemplateColumns: "65px 9px 180px" }}>
-                <span>{L(k, label)}</span><span>:</span>{co_(k, label)}
-              </div>
+              <El key={k} k={`bank.row.${k}`} style={{ display: "block" }}><div style={{ display: "grid", gridTemplateColumns: "65px 9px 180px" }}>
+                <span>{L(k, label)}</span><span>{L(`${k}Colon`, ":")}</span>{co_(k, label)}
+              </div></El>
             ))}
           </div>
         </div>
@@ -342,9 +370,9 @@ function Body({ kind, draft, edit, lines = {} }: Props) {
         </div>
       </div>
       <div style={{ ...head, display: "flex", gap: 10, padding: "10px 0 30px 64px", fontSize: 11.5 }}>
-        <span style={{ display: "flex", gap: 4 }}>✆ {co_("phone", "Phone")}</span>
-        <span style={{ display: "flex", gap: 4 }}>✉ {co_("email", "Email")}</span>
-        <span style={{ display: "flex", gap: 4 }}>🌐︎ {co_("website", "Website")}</span>
+        <span style={{ display: "flex", gap: 4 }}>{L("phoneIcon", "✆")} {co_("phone", "Phone")}</span>
+        <span style={{ display: "flex", gap: 4 }}>{L("emailIcon", "✉")} {co_("email", "Email")}</span>
+        <span style={{ display: "flex", gap: 4 }}>{L("webIcon", "🌐︎")} {co_("website", "Website")}</span>
       </div>
     </div>
   );

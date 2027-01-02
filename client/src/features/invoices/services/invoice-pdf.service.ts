@@ -3,7 +3,7 @@ import { createElement, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import html2canvas from "html2canvas-pro";
 import { jsPDF } from "jspdf";
-
+import { invoiceService } from "./invoice.service";
 import type { Invoice } from "../types/invoice.types";
 import { InvoicePreviewLayout } from "../../../pages/InvoiceDesigner";
 
@@ -251,10 +251,13 @@ export const invoicePdfService = {
           invoice: Invoice;
         }>;
 
-      root.render(
-        createElement(PreviewComponent, { invoice }),
-      );
+            const saved = await invoiceService.getById(invoice.backendId);
 
+      root.render(
+        createElement(PreviewComponent, {
+          invoice: { ...invoice, company: saved.company, design: saved.design },
+        }),
+      );
       await waitForRender();
 
       if (document.fonts?.ready) {

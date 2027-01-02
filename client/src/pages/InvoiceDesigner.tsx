@@ -17,6 +17,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Editor, Frame, Element, useEditor, useNode } from "@craftjs/core";
 import { ElementPanel } from "./ElementSelect";
+import { DesignAutosave } from "./DesignAutosave";
+import { DraftStarter } from "./DraftStarter";
 import {
   ArrowLeft,
   Save,
@@ -50,6 +52,7 @@ import {
   useInvoices,
   useCreateInvoice,
   useUpdateInvoice,
+  useInvoice,
 } from "../features/invoices/hooks/useInvoices";
 
 /* ========================================
@@ -165,6 +168,24 @@ interface InvoiceBlockProps {
   showTableHeaderTopLine?: boolean;
   showTableHeaderBottomLine?: boolean;
   showTableRowLines?: boolean;
+  showTableVerticalLines?: boolean;
+  tableRowHeight?: number;
+  tableCellPadding?: number;
+  tableBorderWidth?: number;
+  tableBorderColor?: string;
+  tableHeaderBackgroundColor?: string;
+  tableHeaderTextColor?: string;
+  tableHeaderFontSize?: number;
+  particularsWidth?: number;
+  quantityWidth?: number;
+  hsnWidth?: number;
+  rateWidth?: number;
+  amountWidth?: number;
+  showParticularsColumn?: boolean;
+  showQuantityColumn?: boolean;
+  showHsnColumn?: boolean;
+  showRateColumn?: boolean;
+  showAmountColumn?: boolean;
   showTotalsTopLine?: boolean;
   showGrandTotalLine?: boolean;
   showPaymentTopLine?: boolean;
@@ -341,8 +362,8 @@ const numberToWordsUnderThousand = (number: number): string => {
   }
 
   return `${ones[Math.floor(number / 100)]} Hundred${number % 100
-      ? ` ${numberToWordsUnderThousand(number % 100)}`
-      : ""
+    ? ` ${numberToWordsUnderThousand(number % 100)}`
+    : ""
     }`;
 };
 
@@ -696,6 +717,24 @@ function ReadOnlyInvoiceBlock({
   showTableHeaderTopLine = true,
   showTableHeaderBottomLine = true,
   showTableRowLines = true,
+  showTableVerticalLines = false,
+  tableRowHeight = 56,
+  tableCellPadding = 8,
+  tableBorderWidth = 1,
+  tableBorderColor = "#E6E6E2",
+  tableHeaderBackgroundColor = "#F0F0ED",
+  tableHeaderTextColor = "#171916",
+  tableHeaderFontSize = 9,
+  particularsWidth = 250,
+  quantityWidth = 48,
+  hsnWidth = 75,
+  rateWidth = 90,
+  amountWidth = 105,
+  showParticularsColumn = true,
+  showQuantityColumn = true,
+  showHsnColumn = true,
+  showRateColumn = true,
+  showAmountColumn = true,
   showTotalsTopLine = true,
   showGrandTotalLine = true,
   showPaymentTopLine = true,
@@ -708,6 +747,12 @@ function ReadOnlyInvoiceBlock({
   const client = draft.selectedClient || {};
   const totals = draft.totals || {};
   const items = draft.items || [];
+  const tableContentWidth =
+    (showParticularsColumn ? particularsWidth : 0) +
+    (showQuantityColumn ? quantityWidth : 0) +
+    (showHsnColumn ? hsnWidth : 0) +
+    (showRateColumn ? rateWidth : 0) +
+    (showAmountColumn ? amountWidth : 0);
 
   if (REF_KINDS.includes(kind)) {
     return (
@@ -869,59 +914,63 @@ function ReadOnlyInvoiceBlock({
       )}
 
       {kind === "table" && (
-        <table className="w-full border-collapse text-[10px]">
-          <thead>
-            <tr
-              className={`bg-[#F0F0ED] text-[9px] font-semibold uppercase tracking-wide ${showTableHeaderTopLine ? "border-t border-[#171916]" : ""
-                } ${showTableHeaderBottomLine
-                  ? "border-b border-[#171916]"
-                  : ""
-                }`}
-            >
-              <th className="px-2 py-3 text-left">Particulars</th>
-              <th className="w-[48px] px-1 py-3 text-center">Qty</th>
-              <th className="w-[75px] px-1 py-3 text-center">HSN/SAC</th>
-              <th className="w-[90px] px-1 py-3 text-right">Rate</th>
-              <th className="w-[105px] px-2 py-3 text-right">Amount</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {items.map((item, index) => (
+        <div className="w-full overflow-x-auto">
+          <table
+            className="border-collapse table-fixed text-[10px]"
+            style={{
+              width: `${tableContentWidth}px`,
+              minWidth: `${tableContentWidth}px`,
+              tableLayout: "fixed",
+              border: `${tableBorderWidth}px solid ${tableBorderColor}`,
+            }}
+          >
+            <colgroup>
+              {showParticularsColumn && <col style={{ width: particularsWidth }} />}
+              {showQuantityColumn && <col style={{ width: quantityWidth }} />}
+              {showHsnColumn && <col style={{ width: hsnWidth }} />}
+              {showRateColumn && <col style={{ width: rateWidth }} />}
+              {showAmountColumn && <col style={{ width: amountWidth }} />}
+            </colgroup>
+            <thead>
               <tr
-                key={item.id || index}
-                className={
-                  showTableRowLines ? "border-b border-[#E6E6E2]" : ""
-                }
+                className="font-semibold uppercase tracking-wide"
+                style={{
+                  backgroundColor: tableHeaderBackgroundColor,
+                  color: tableHeaderTextColor,
+                  fontSize: `${tableHeaderFontSize}px`,
+                  height: Math.max(24, tableCellPadding * 2 + tableHeaderFontSize),
+                  borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                  borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                }}
               >
-                <td className="px-2 py-3">
-                  <p className="font-medium">{item.description || "—"}</p>
-                  <p className="mt-1 text-[9px] text-[#77796F]">
-                    GST: {Number(item.taxRate || 0)}%
-                  </p>
-                </td>
-
-                <td className="px-1 py-3 text-center">
-                  {Number(item.quantity || 0)}
-                </td>
-
-                <td className="px-1 py-3 text-center">
-                  {item.hsnSac || "—"}
-                </td>
-
-                <td className="px-1 py-3 text-right">
-                  {formatCurrency(item.rate)}
-                </td>
-
-                <td className="px-2 py-3 text-right font-semibold">
-                  {formatCurrency(
-                    Number(item.quantity || 0) * Number(item.rate || 0),
-                  )}
-                </td>
+                {showParticularsColumn && <th style={{ width: particularsWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-left">Particulars</th>}
+                {showQuantityColumn && <th style={{ width: quantityWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-center">Qty</th>}
+                {showHsnColumn && <th style={{ width: hsnWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-center">HSN/SAC</th>}
+                {showRateColumn && <th style={{ width: rateWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-right">Rate</th>}
+                {showAmountColumn && <th style={{ width: amountWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-right">Amount</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((item, index) => {
+                const cellStyle: CSSProperties = {
+                  padding: tableCellPadding,
+                  height: tableRowHeight,
+                  borderBottom: showTableRowLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                  borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                };
+                return (
+                  <tr key={item.id || index} style={{ height: tableRowHeight }}>
+                    {showParticularsColumn && <td style={{ ...cellStyle, width: particularsWidth }}><p className="font-medium">{item.description || "—"}</p><p className="mt-1 text-[9px] text-[#77796F]">GST: {Number(item.taxRate || 0)}%</p></td>}
+                    {showQuantityColumn && <td style={{ ...cellStyle, width: quantityWidth }} className="text-center">{Number(item.quantity || 0)}</td>}
+                    {showHsnColumn && <td style={{ ...cellStyle, width: hsnWidth }} className="text-center">{item.hsnSac || "—"}</td>}
+                    {showRateColumn && <td style={{ ...cellStyle, width: rateWidth }} className="text-right">{formatCurrency(item.rate)}</td>}
+                    {showAmountColumn && <td style={{ ...cellStyle, width: amountWidth, borderRight: "none" }} className="text-right font-semibold">{formatCurrency(Number(item.quantity || 0) * Number(item.rate || 0))}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {kind === "totals" && (
@@ -1169,6 +1218,24 @@ function InvoiceBlock({
   showTableHeaderTopLine = true,
   showTableHeaderBottomLine = true,
   showTableRowLines = true,
+  showTableVerticalLines = false,
+  tableRowHeight = 56,
+  tableCellPadding = 8,
+  tableBorderWidth = 1,
+  tableBorderColor = "#E6E6E2",
+  tableHeaderBackgroundColor = "#F0F0ED",
+  tableHeaderTextColor = "#171916",
+  tableHeaderFontSize = 9,
+  particularsWidth = 250,
+  quantityWidth = 48,
+  hsnWidth = 75,
+  rateWidth = 90,
+  amountWidth = 105,
+  showParticularsColumn = true,
+  showQuantityColumn = true,
+  showHsnColumn = true,
+  showRateColumn = true,
+  showAmountColumn = true,
   showTotalsTopLine = true,
   showGrandTotalLine = true,
   showPaymentTopLine = true,
@@ -1206,6 +1273,24 @@ function InvoiceBlock({
         showTableHeaderTopLine={showTableHeaderTopLine}
         showTableHeaderBottomLine={showTableHeaderBottomLine}
         showTableRowLines={showTableRowLines}
+        showTableVerticalLines={showTableVerticalLines}
+        tableRowHeight={tableRowHeight}
+        tableCellPadding={tableCellPadding}
+        tableBorderWidth={tableBorderWidth}
+        tableBorderColor={tableBorderColor}
+        tableHeaderBackgroundColor={tableHeaderBackgroundColor}
+        tableHeaderTextColor={tableHeaderTextColor}
+        tableHeaderFontSize={tableHeaderFontSize}
+        particularsWidth={particularsWidth}
+        quantityWidth={quantityWidth}
+        hsnWidth={hsnWidth}
+        rateWidth={rateWidth}
+        amountWidth={amountWidth}
+        showParticularsColumn={showParticularsColumn}
+        showQuantityColumn={showQuantityColumn}
+        showHsnColumn={showHsnColumn}
+        showRateColumn={showRateColumn}
+        showAmountColumn={showAmountColumn}
         showTotalsTopLine={showTotalsTopLine}
         showGrandTotalLine={showGrandTotalLine}
         showPaymentTopLine={showPaymentTopLine}
@@ -1232,6 +1317,12 @@ function InvoiceBlock({
   });
 
   const totals = draft.totals;
+  const tableContentWidth =
+    (showParticularsColumn ? particularsWidth : 0) +
+    (showQuantityColumn ? quantityWidth : 0) +
+    (showHsnColumn ? hsnWidth : 0) +
+    (showRateColumn ? rateWidth : 0) +
+    (showAmountColumn ? amountWidth : 0) + 28;
 
   const updateDraft = <K extends keyof InvoiceDraftState>(
     key: K,
@@ -1339,8 +1430,8 @@ function InvoiceBlock({
       }}
       style={wrapperStyle}
       className={`group relative border transition ${isActive
-          ? "border-[#B49A72] ring-2 ring-[#B49A72]/20"
-          : "border-transparent hover:border-dashed hover:border-[#B49A72]/60"
+        ? "border-[#B49A72] ring-2 ring-[#B49A72]/20"
+        : "border-transparent hover:border-dashed hover:border-[#B49A72]/60"
         }`}
     >
       <div className="pointer-events-none absolute -left-7 top-2 opacity-0 transition group-hover:opacity-100">
@@ -1642,143 +1733,72 @@ function InvoiceBlock({
       )}
 
       {kind === "table" && (
-        <div>
-          <table className="w-full border-collapse text-left text-[10px]">
+        <div className="min-w-0 w-full overflow-x-auto">
+          <table
+            className="table-fixed border-collapse text-left text-[10px]"
+            style={{
+              width: `${tableContentWidth}px`,
+              minWidth: `${tableContentWidth}px`,
+              tableLayout: "fixed",
+              border: `${tableBorderWidth}px solid ${tableBorderColor}`,
+            }}
+          >
+            <colgroup>
+              {showParticularsColumn && <col style={{ width: particularsWidth }} />}
+              {showQuantityColumn && <col style={{ width: quantityWidth }} />}
+              {showHsnColumn && <col style={{ width: hsnWidth }} />}
+              {showRateColumn && <col style={{ width: rateWidth }} />}
+              {showAmountColumn && <col style={{ width: amountWidth }} />}
+              <col style={{ width: 28 }} />
+            </colgroup>
             <thead>
               <tr
-                className={`bg-[#F0F0ED] text-[9px] font-semibold uppercase tracking-wide ${showTableHeaderTopLine ? "border-t border-[#171916]" : ""
-                  } ${showTableHeaderBottomLine
-                    ? "border-b border-[#171916]"
-                    : ""
-                  }`}
+                className="font-semibold uppercase tracking-wide"
+                style={{
+                  backgroundColor: tableHeaderBackgroundColor,
+                  color: tableHeaderTextColor,
+                  fontSize: `${tableHeaderFontSize}px`,
+                  height: Math.max(24, tableCellPadding * 2 + tableHeaderFontSize),
+                  borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                  borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                }}
               >
-                <th className="px-2 py-3">Particulars</th>
-                <th className="w-[48px] px-1 py-3 text-center">Qty</th>
-                <th className="w-[75px] px-1 py-3 text-center">HSN/SAC</th>
-                <th className="w-[90px] px-1 py-3 text-right">Rate</th>
-                <th className="w-[105px] px-2 py-3 text-right">Amount</th>
-                <th className="w-7"></th>
+                {showParticularsColumn && <th style={{ width: particularsWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }}>Particulars</th>}
+                {showQuantityColumn && <th style={{ width: quantityWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-center">Qty</th>}
+                {showHsnColumn && <th style={{ width: hsnWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-center">HSN/SAC</th>}
+                {showRateColumn && <th style={{ width: rateWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-right">Rate</th>}
+                {showAmountColumn && <th style={{ width: amountWidth, padding: tableCellPadding, borderTop: showTableHeaderTopLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none", borderBottom: showTableHeaderBottomLine ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none" }} className="text-right">Amount</th>}
+                <th style={{ width: 28, padding: 2 }} />
               </tr>
             </thead>
-
             <tbody>
-              {draft.items.map((item) => (
-                <tr
-                  key={item.id}
-                  className={
-                    showTableRowLines ? "border-b border-[#E6E6E2]" : ""
-                  }
-                >
-                  <td className="px-2 py-3">
-                    <input
-                      value={item.description}
-                      onChange={(e) =>
-                        updateItem(item.id, "description", e.target.value)
-                      }
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      placeholder="Item description"
-                      className="w-full border-b border-dashed border-transparent bg-transparent py-1 outline-none hover:border-[#B49A72]/40 focus:border-[#B49A72]"
-                    />
-
-                    <div className="mt-1 flex items-center gap-2 text-[9px] text-[#77796F]">
-                      GST
-
-                      <input
-                        type="number"
-                        min="0"
-                        value={item.taxRate}
-                        onChange={(e) =>
-                          updateItem(item.id, "taxRate", e.target.value)
-                        }
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-12 border-b border-dashed border-transparent bg-transparent text-center outline-none focus:border-[#B49A72]"
-                      />
-
-                      %
-                    </div>
-                  </td>
-
-                  <td className="px-1 py-3 text-center">
-                    <input
-                      type="number"
-                      min="1"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        updateItem(item.id, "quantity", e.target.value)
-                      }
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className={smallInputClass}
-                    />
-                  </td>
-
-                  <td className="px-1 py-3">
-                    <input
-                      type="text"
-                      value={item.hsnSac || ""}
-                      onChange={(e) =>
-                        updateItem(item.id, "hsnSac", e.target.value)
-                      }
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      placeholder="HSN/SAC"
-                      className="w-full min-w-0 border-b border-dashed border-transparent bg-transparent px-1 py-1 text-center outline-none hover:border-[#B49A72]/40 focus:border-[#B49A72]"
-                    />
-                  </td>
-
-                  <td className="px-1 py-3 text-right">
-                    <input
-                      type="number"
-                      min="0"
-                      value={item.rate}
-                      onChange={(e) =>
-                        updateItem(item.id, "rate", e.target.value)
-                      }
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      className={smallInputClass}
-                    />
-                  </td>
-
-                  <td className="px-2 py-3 text-right font-semibold">
-                    {formatCurrency(
-                      Number(item.quantity || 0) * Number(item.rate || 0),
-                    )}
-                  </td>
-
-                  <td className="text-right">
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeItem(item.id);
-                      }}
-                      className="rounded p-1 text-red-400 hover:bg-red-50"
-                      title="Remove item"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {draft.items.map((item) => {
+                const cellStyle: CSSProperties = {
+                  padding: tableCellPadding,
+                  height: tableRowHeight,
+                  borderBottom: showTableRowLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                  borderRight: showTableVerticalLines ? `${tableBorderWidth}px solid ${tableBorderColor}` : "none",
+                  verticalAlign: "middle",
+                };
+                return (
+                  <tr key={item.id} style={{ height: tableRowHeight }}>
+                    {showParticularsColumn && <td style={{ ...cellStyle, width: particularsWidth }}>
+                      <input value={item.description} onChange={(e) => updateItem(item.id, "description", e.target.value)} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} placeholder="Item description" className="w-full min-w-0 border-b border-dashed border-transparent bg-transparent py-1 outline-none hover:border-[#B49A72]/40 focus:border-[#B49A72]" />
+                      <div className="mt-1 flex items-center gap-2 text-[9px] text-[#77796F]">GST
+                        <input type="number" min="0" value={item.taxRate} onChange={(e) => updateItem(item.id, "taxRate", e.target.value)} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="w-12 border-b border-dashed border-transparent bg-transparent text-center outline-none focus:border-[#B49A72]" />%
+                      </div>
+                    </td>}
+                    {showQuantityColumn && <td style={{ ...cellStyle, width: quantityWidth }} className="text-center"><input type="number" min="1" value={item.quantity} onChange={(e) => updateItem(item.id, "quantity", e.target.value)} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className={smallInputClass} /></td>}
+                    {showHsnColumn && <td style={{ ...cellStyle, width: hsnWidth }}><input type="text" value={item.hsnSac || ""} onChange={(e) => updateItem(item.id, "hsnSac", e.target.value)} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} placeholder="HSN/SAC" className="w-full min-w-0 border-b border-dashed border-transparent bg-transparent px-1 py-1 text-center outline-none hover:border-[#B49A72]/40 focus:border-[#B49A72]" /></td>}
+                    {showRateColumn && <td style={{ ...cellStyle, width: rateWidth }} className="text-right"><input type="number" min="0" value={item.rate} onChange={(e) => updateItem(item.id, "rate", e.target.value)} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className={smallInputClass} /></td>}
+                    {showAmountColumn && <td style={{ ...cellStyle, width: amountWidth, borderRight: "none" }} className="text-right font-semibold">{formatCurrency(Number(item.quantity || 0) * Number(item.rate || 0))}</td>}
+                    <td style={{ ...cellStyle, width: 28, padding: 2, borderRight: "none" }} className="text-right"><button type="button" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); removeItem(item.id); }} className="rounded p-1 text-red-400 hover:bg-red-50" title="Remove item"><Trash2 size={13} /></button></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-
-          <button
-            type="button"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              addItem();
-            }}
-            className="mt-4 flex items-center gap-2 text-xs font-medium text-[#9A7E54] hover:text-[#171916]"
-          >
-            <Plus size={14} />
-            Add line item
-          </button>
+          <button type="button" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); addItem(); }} className="mt-4 flex items-center gap-2 text-xs font-medium text-[#9A7E54] hover:text-[#171916]"><Plus size={14} />Add line item</button>
         </div>
       )}
 
@@ -1985,6 +2005,8 @@ function InvoiceBlock({
    SETTINGS PANEL
 ======================================== */
 
+type SelectedInvoiceProps = Record<string, any> & { kind?: string };
+
 function SettingsPanel() {
   const { selectedId, selectedProps, actions } = useEditor(
     (state, query) => {
@@ -1993,7 +2015,9 @@ function SettingsPanel() {
 
       return {
         selectedId: id || null,
-        selectedProps: node ? node.data.props : null,
+        selectedProps: node
+          ? (node.data.props as SelectedInvoiceProps)
+          : null,
       };
     },
   );
@@ -2020,7 +2044,8 @@ function SettingsPanel() {
         key: "showTableHeaderBottomLine",
         label: "Table header bottom line",
       },
-      { key: "showTableRowLines", label: "Item row lines" },
+      { key: "showTableRowLines", label: "Horizontal item row lines" },
+      { key: "showTableVerticalLines", label: "Vertical column lines" },
     ],
     totals: [
       { key: "showTotalsTopLine", label: "Totals top line" },
@@ -2035,7 +2060,7 @@ function SettingsPanel() {
     ],
   };
 
-  const currentLineOptions = lineOptions[selectedProps?.kind] || [];
+  const currentLineOptions = lineOptions[selectedProps?.kind ?? ""] || [];
 
   return (
     <aside className="rounded-2xl border border-[#171916]/10 bg-white p-5">
@@ -2119,8 +2144,8 @@ function SettingsPanel() {
                   type="button"
                   onClick={() => updateProp("align", value)}
                   className={`flex justify-center rounded-lg border p-3 ${selectedProps.align === value
-                      ? "border-[#B49A72] bg-[#B49A72]/10"
-                      : "border-[#171916]/10"
+                    ? "border-[#B49A72] bg-[#B49A72]/10"
+                    : "border-[#171916]/10"
                     }`}
                 >
                   <Icon size={16} />
@@ -2155,6 +2180,66 @@ function SettingsPanel() {
             />
             Bold text
           </label>
+          {selectedProps.kind === "table" && (
+            <div className="space-y-5 border-t border-[#E9E7E0] pt-5">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#B49A72]">Table layout</p>
+              {[
+                { key: "tableRowHeight", label: "Item row height", min: 30, max: 120, fallback: 56 },
+                { key: "tableCellPadding", label: "Cell spacing", min: 0, max: 24, fallback: 8 },
+                { key: "tableBorderWidth", label: "Border thickness", min: 0, max: 4, fallback: 1 },
+              ].map((item) => (
+                <div key={item.key}>
+                  <label className="mb-2 block text-xs text-[#66685F]">{item.label}: {selectedProps[item.key] ?? item.fallback}px</label>
+                  <input type="range" min={item.min} max={item.max} value={selectedProps[item.key] ?? item.fallback} onChange={(e) => updateProp(item.key, Number(e.target.value))} className="w-full accent-[#B49A72]" />
+                </div>
+              ))}
+              <div>
+                <label className="mb-2 block text-xs text-[#66685F]">Border colour</label>
+                <input type="color" value={selectedProps.tableBorderColor ?? "#E6E6E2"} onChange={(e) => updateProp("tableBorderColor", e.target.value)} className="h-10 w-16" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-2 block text-xs text-[#66685F]">Header background</label>
+                  <input type="color" value={selectedProps.tableHeaderBackgroundColor ?? "#F0F0ED"} onChange={(e) => updateProp("tableHeaderBackgroundColor", e.target.value)} className="h-10 w-full cursor-pointer" />
+                </div>
+                <div>
+                  <label className="mb-2 block text-xs text-[#66685F]">Header text colour</label>
+                  <input type="color" value={selectedProps.tableHeaderTextColor ?? "#171916"} onChange={(e) => updateProp("tableHeaderTextColor", e.target.value)} className="h-10 w-full cursor-pointer" />
+                </div>
+              </div>
+              <div>
+                <label className="mb-2 block text-xs text-[#66685F]">Header text size: {selectedProps.tableHeaderFontSize ?? 9}px</label>
+                <input type="range" min="8" max="18" value={selectedProps.tableHeaderFontSize ?? 9} onChange={(e) => updateProp("tableHeaderFontSize", Number(e.target.value))} className="w-full accent-[#B49A72]" />
+              </div>
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#B49A72]">Column widths (px)</p>
+              {[
+                { key: "particularsWidth", label: "Particulars", min: 100, max: 400, fallback: 250 },
+                { key: "quantityWidth", label: "Quantity", min: 35, max: 100, fallback: 48 },
+                { key: "hsnWidth", label: "HSN/SAC", min: 45, max: 150, fallback: 75 },
+                { key: "rateWidth", label: "Rate", min: 50, max: 150, fallback: 90 },
+                { key: "amountWidth", label: "Amount", min: 60, max: 180, fallback: 105 },
+              ].map((item) => (
+                <div key={item.key}>
+                  <label className="mb-2 block text-xs text-[#66685F]">{item.label}: {selectedProps[item.key] ?? item.fallback}px</label>
+                  <input type="range" min={item.min} max={item.max} value={selectedProps[item.key] ?? item.fallback} onChange={(e) => updateProp(item.key, Number(e.target.value))} className="w-full accent-[#B49A72]" />
+                </div>
+              ))}
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#B49A72]">Show / hide columns</p>
+              {[
+                { key: "showParticularsColumn", label: "Particulars" },
+                { key: "showQuantityColumn", label: "Quantity" },
+                { key: "showHsnColumn", label: "HSN/SAC" },
+                { key: "showRateColumn", label: "Rate" },
+                { key: "showAmountColumn", label: "Amount" },
+              ].map((item) => (
+                <label key={item.key} className="flex cursor-pointer items-center gap-3 text-sm text-[#66685F]">
+                  <input type="checkbox" checked={selectedProps[item.key] !== false} onChange={(e) => updateProp(item.key, e.target.checked)} className="h-4 w-4 accent-[#B49A72]" />
+                  {item.label}
+                </label>
+              ))}
+              <p className="text-[10px] leading-5 text-[#85877D]">Hiding a column keeps its data and lets you show it again later.</p>
+            </div>
+          )}
 
           {currentLineOptions.length > 0 && (
             <div className="border-t border-[#E9E7E0] pt-5">
@@ -2233,8 +2318,15 @@ function Toolbox() {
   ];
 
   return (
-    <div className="max-h-[calc(100vh-190px)] space-y-5 overflow-y-auto pr-1">
-      <aside className="rounded-2xl bg-[#171916] p-5 text-[#F7F6F2]">
+    <div className="toolbox space-y-5 pr-1">
+      <style>{`
+        @media (min-width: 1280px) {
+          .toolbox:has(> [data-el-panel]) { align-self: stretch; }
+          .toolbox:has(> [data-el-panel]) > .element-list { display: none; }
+          .toolbox > [data-el-panel] { height: 100%; margin-top: 0; }
+        }
+      `}</style>
+            <aside className="element-list rounded-2xl bg-[#171916] p-5 text-[#F7F6F2]">
         <p className="text-[10px] uppercase tracking-[0.25em] text-[#B49A72]">
           Design studio
         </p>
@@ -2730,7 +2822,7 @@ function InvoiceDesignerContent({
               ? "Invoice updated successfully!"
               : "Invoice created successfully!",
       );
-      await queryClient.invalidateQueries();  
+      await queryClient.invalidateQueries();
       navigate(`/invoices/${savedInvoice.id}`);
     } catch (error: any) {
       console.error("Invoice save error:", error);
@@ -2813,6 +2905,13 @@ function InvoiceDesignerContent({
             onSaveDraft={(layout) => saveInvoice(layout, true)}
             saving={saving}
             isEditing={Boolean(invoiceToEdit)}
+          />
+          <DesignAutosave
+            backendId={Number(invoiceToEdit?.backendId)}
+            design={invoiceToEdit?.design}
+            content={invoiceToEdit?.status === "Draft"
+              ? { draft, selectedClient, totals, paid: calculatedPaid }
+              : undefined}
           />
 
           <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
@@ -3013,22 +3112,18 @@ export default function InvoiceDesigner() {
 
   const editId = searchParams.get("edit");
 
-  const invoiceToEdit = editId
-    ? invoices.find(
-      (invoice: Record<string, any>) =>
-        String(invoice.id) === String(editId),
-    ) ?? null
-    : null;
+  const listed = editId
+    ? invoices.find((invoice: Record<string, any>) => String(invoice.id) === String(editId))
+    : undefined;
+  const detail = useInvoice(listed?.backendId ?? 0);
+  const invoiceToEdit = detail.data ?? null;
 
   const isLoading =
-    clientsLoading ||
-    invoicesLoading ||
-    businessSettingsLoading;
+    clientsLoading || invoicesLoading || businessSettingsLoading ||
+    (detail.isFetching && !detail.data);
 
   const hasError =
-    clientsError ||
-    invoicesError ||
-    businessSettingsError;
+    clientsError || invoicesError || businessSettingsError || detail.isError;
 
   return (
     <DashboardLayout>
@@ -3081,6 +3176,8 @@ export default function InvoiceDesigner() {
             Back to invoices
           </button>
         </div>
+      ) : !editId ? (
+        <DraftStarter company={company} />
       ) : (
         <InvoiceDesignerContent
           key={editId || "new-invoice"}
